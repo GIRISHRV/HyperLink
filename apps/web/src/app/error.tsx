@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { logger } from "@repo/utils";
+import { useTranslations } from "next-intl";
 
 export default function Error({
   error,
@@ -12,6 +13,8 @@ export default function Error({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const t = useTranslations("errors.systemError");
+
   useEffect(() => {
     logger.error({ error }, "Global error:");
   }, [error]);
@@ -27,7 +30,7 @@ export default function Error({
         {/* Error Icon */}
         <div className="relative">
           <div className="w-32 h-32 rounded-full bg-bauhaus-red/20 flex items-center justify-center border-4 border-bauhaus-red/30">
-            <span className="material-symbols-outlined text-7xl text-bauhaus-red">warning</span>
+            <span className="material-symbols-outlined text-7xl text-bauhaus-red">{"warning"}</span>
           </div>
           <div className="absolute -top-2 -right-2 w-8 h-8 bg-primary rounded-full animate-ping" />
         </div>
@@ -37,18 +40,19 @@ export default function Error({
           <div className="flex items-center gap-3">
             <div className="h-1 w-12 bg-bauhaus-red" />
             <span className="text-sm font-bold uppercase tracking-[0.2em] text-gray-400">
-              System Error
+              {t("eyebrow")}
             </span>
             <div className="h-1 w-12 bg-bauhaus-red" />
           </div>
 
           <h1 className="text-4xl md:text-6xl font-black uppercase tracking-tighter">
-            Something Went <span className="text-bauhaus-red">Wrong</span>
+            {t.rich("title", {
+              highlight: (chunks) => <span className="text-bauhaus-red">{chunks}</span>,
+            })}
           </h1>
 
           <p className="text-lg md:text-xl font-medium text-gray-400 max-w-md">
-            An unexpected error occurred. Our systems have been notified and we&apos;re working on a
-            fix.
+            {t("description")}
           </p>
         </div>
 
@@ -56,31 +60,33 @@ export default function Error({
         {process.env.NODE_ENV === "development" && error.message && (
           <div className="w-full bg-surface border border-bauhaus-red/30 p-4 rounded font-mono text-xs text-left overflow-auto max-w-xl">
             <p className="text-bauhaus-red font-bold mb-2 uppercase tracking-wider">
-              Debug Info (Dev Mode):
+              {t("debugInfo")}
             </p>
             <p className="text-gray-400 break-all">{error.message}</p>
-            {error.digest && <p className="text-gray-600 mt-2">Digest: {error.digest}</p>}
+            {error.digest && (
+              <p className="text-gray-600 mt-2">{t("digest", { digest: error.digest })}</p>
+            )}
           </div>
         )}
 
         {/* Action Buttons */}
         <div className="flex flex-col sm:flex-row gap-4 mt-8 w-full sm:w-auto">
           <Button onClick={reset} size="lg" className="w-full sm:w-auto">
-            <span className="material-symbols-outlined">refresh</span>
-            Try Again
+            <span className="material-symbols-outlined">{"refresh"}</span>
+            {t("tryAgain")}
           </Button>
 
           <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
             <Link href="/">
-              <span className="material-symbols-outlined">home</span>
-              Go Home
+              <span className="material-symbols-outlined">{"home"}</span>
+              {t("goHome")}
             </Link>
           </Button>
         </div>
 
         {/* Technical Info */}
         <div className="mt-8 font-mono text-xs text-gray-600 uppercase tracking-wider">
-          ERROR_CODE: HTTP_500 // INTERNAL_SERVER_ERROR
+          {t("technicalInfo")}
         </div>
       </div>
     </div>

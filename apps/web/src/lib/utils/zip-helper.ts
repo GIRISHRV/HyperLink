@@ -1,32 +1,30 @@
-import { WorkerPool } from "./worker-pool";
+import * as Comlink from "comlink";
+import type { ZipWorkerType } from "@/workers/zip.worker";
 
 const CHUNK_SIZE = 1024 * 1024; // 1MB chunks for reading files
-
-type ZipWorkerResult =
-  | Uint8Array
-  | ArrayBuffer
-  | {
-      data?: Uint8Array | ArrayBuffer;
-      progress?: number;
-    };
 
 // Cancellation token
 let cancelZipping = false;
 
-// ZIP worker pool (lazy initialized)
-let zipWorkerPool: WorkerPool | null = null;
+// ZIP worker and Comlink proxy (lazy initialized)
+let zipWorker: Worker | null = null;
+let zipWorkerApi: Comlink.Remote<ZipWorkerType> | null = null;
 
-function getZipWorkerPool(): WorkerPool {
-  if (!zipWorkerPool) {
-    zipWorkerPool = new WorkerPool(() => {
-      return new Worker(new URL("@/workers/zip.worker.ts", import.meta.url));
-    });
+function getZipWorkerApi(): Comlink.Remote<ZipWorkerType> {
+  if (!zipWorkerApi) {
+    zipWorker = new Worker(new URL("@/workers/zip.worker.ts", import.meta.url));
+    zipWorkerApi = Comlink.wrap<ZipWorkerType>(zipWorker);
   }
-  return zipWorkerPool;
+  return zipWorkerApi;
 }
 
 export function cancelZip() {
   cancelZipping = true;
+  if (zipWorker) {
+    zipWorker.terminate();
+    zipWorker = null;
+    zipWorkerApi = null;
+  }
 }
 
 /**
@@ -66,13 +64,7 @@ export async function zipFiles(
       }
 
       const chunk = file.slice(offset, offset + CHUNK_SIZE);
-
-      const arrayBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as ArrayBuffer);
-        reader.onerror = () => reject(reader.error);
-        reader.readAsArrayBuffer(chunk);
-      });
+      const arrayBuffer = await chunk.arrayBuffer();
 
       const uint8Array = new Uint8Array(arrayBuffer);
       fileChunks.push(uint8Array);
@@ -108,32 +100,17 @@ export async function zipFiles(
   }
 
   // Compress using Web Worker (70-100%)
-  const workerPool = getZipWorkerPool();
-  const workerResult = await workerPool.execute<ZipWorkerResult>(
-    "zip",
-    { files: fileDataArray },
-    (workerProgress) => {
+  const workerApi = getZipWorkerApi();
+  const zipData = await workerApi.zip(
+    fileDataArray,
+    Comlink.proxy((workerProgress) => {
       if (onProgress) {
         // Map worker progress (0-100) to our range (70-100)
         const mappedProgress = 70 + Math.floor(workerProgress * 0.3);
         onProgress(mappedProgress);
       }
-    }
+    })
   );
-
-  // Worker responses can be either direct binary data or wrapped in a payload object.
-  let zipData: Uint8Array;
-  if (workerResult instanceof Uint8Array) {
-    zipData = workerResult;
-  } else if (workerResult instanceof ArrayBuffer) {
-    zipData = new Uint8Array(workerResult);
-  } else if (workerResult?.data instanceof Uint8Array) {
-    zipData = workerResult.data;
-  } else if (workerResult?.data instanceof ArrayBuffer) {
-    zipData = new Uint8Array(workerResult.data);
-  } else {
-    throw new Error("Invalid ZIP worker response");
-  }
 
   // Create File object from a concrete ArrayBuffer to satisfy BlobPart typing.
   const zipBuffer = new ArrayBuffer(zipData.byteLength);
@@ -153,7 +130,8 @@ export async function getFilesFromDataTransferItems(items: DataTransferItemList)
   const queue: (FileSystemEntry | null)[] = [];
 
   for (let i = 0; i < items.length; i++) {
-    const item = items[i].webkitGetAsEntry?.() || null;
+    const dataItem = Array.from(items).at(i);
+    const item = dataItem?.webkitGetAsEntry?.() || null;
     if (item) queue.push(item);
   }
 

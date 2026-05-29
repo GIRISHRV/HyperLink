@@ -1,6 +1,7 @@
 "use client";
 
 import { formatFileSize } from "@repo/utils";
+import { useTranslations } from "next-intl";
 import type { PendingOffer } from "@/lib/hooks/use-receive-transfer";
 import { getFileType, getFileIcon } from "@/lib/utils/file-preview";
 
@@ -52,6 +53,7 @@ function getFileTypeFromName(filename: string): string {
 }
 
 export default function IncomingOfferCard({ pendingOffer }: IncomingOfferCardProps) {
+  const t = useTranslations("common");
   const mimeType = pendingOffer.fileType || getFileTypeFromName(pendingOffer.filename);
   const fileType = getFileType(mimeType);
   const icon = getFileIcon(fileType);
@@ -60,26 +62,30 @@ export default function IncomingOfferCard({ pendingOffer }: IncomingOfferCardPro
 
   return (
     <div className="bg-surface p-6 border-l-4 border-bauhaus-blue flex flex-col gap-4 shadow-[0_0_30px_-10px_rgba(46,149,255,0.2)]">
-      <div className="flex justify-between items-start">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4 min-w-0">
+        <div className="flex items-center gap-4 min-w-0">
           <div className="bg-bauhaus-blue/10 p-3 border border-bauhaus-blue/20 flex items-center justify-center w-16 h-16">
             <span className="material-symbols-outlined text-bauhaus-blue text-3xl">{icon}</span>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="font-black text-lg uppercase tracking-tight text-white mb-1">
-              Incoming File Request
+              {t("incomingFileRequest")}
             </p>
-            <p className="font-bold text-sm text-gray-300">{pendingOffer.filename}</p>
+            <p className="font-bold text-sm text-gray-300 break-words [overflow-wrap:anywhere]">
+              {pendingOffer.filename}
+            </p>
             <p className="text-xs text-white/50 font-mono mt-1">
               {formatFileSize(pendingOffer.fileSize)} •{" "}
-              <span className="text-bauhaus-blue">SECURE LINK</span>
+              <span className="text-bauhaus-blue">{t("secureLinkUC")}</span>
             </p>
-            <p className="text-xs text-gray-400 font-mono mt-1">Sender: {senderFingerprint}</p>
+            <p className="text-xs text-gray-400 font-mono mt-1 break-all">
+              {t("senderLabel")} {senderFingerprint}
+            </p>
           </div>
         </div>
-        <div className="flex flex-col items-end gap-1">
+        <div className="flex flex-col sm:items-end gap-1">
           <span className="text-xs font-bold bg-bauhaus-blue/20 text-bauhaus-blue px-2 py-1 uppercase tracking-wider border border-bauhaus-blue/30">
-            Action Required
+            {t("actionRequired")}
           </span>
         </div>
       </div>

@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useReceiveTransfer } from "@/lib/hooks/use-receive-transfer";
+import { store } from "../../events/store";
 
 // ──────────────────────────────────────────────────────────────
 // Hoisted mocks
@@ -47,6 +48,9 @@ const m = vi.hoisted(() => {
   // Services
   const mockClaimTransfer = vi.fn().mockResolvedValue({ id: "claimed-transfer" });
   const mockUpdateTransferStatus = vi.fn().mockResolvedValue(undefined);
+  const mockUpdateUserPresence = vi.fn().mockResolvedValue({ success: true });
+  const mockResolvePeerPresenceByPeerId = vi.fn().mockResolvedValue(null);
+  const mockClearOwnPresenceIfSessionMatches = vi.fn().mockResolvedValue(undefined);
 
   // Config
   const mockGetIceServers = vi.fn().mockResolvedValue([]);
@@ -89,6 +93,9 @@ const m = vi.hoisted(() => {
     mockRecvProcessPassword,
     mockClaimTransfer,
     mockUpdateTransferStatus,
+    mockUpdateUserPresence,
+    mockResolvePeerPresenceByPeerId,
+    mockClearOwnPresenceIfSessionMatches,
     mockGetIceServers,
     mockGetPeerConfigAsync,
     mockRequestNotificationPermission,
@@ -115,7 +122,10 @@ vi.mock("@/lib/webrtc/peer-manager", () => {
 });
 
 vi.mock("@/lib/services/profile-service", () => ({
-  updateUserProfile: vi.fn().mockResolvedValue({ success: true }),
+  updateUserPresence: (...args: unknown[]) => m.mockUpdateUserPresence(...args),
+  resolvePeerPresenceByPeerId: (...args: unknown[]) => m.mockResolvePeerPresenceByPeerId(...args),
+  clearOwnPresenceIfSessionMatches: (...args: unknown[]) =>
+    m.mockClearOwnPresenceIfSessionMatches(...args),
 }));
 
 vi.mock("@/lib/transfer/receiver", () => {
@@ -266,10 +276,16 @@ function makeFileOfferMessage(overrides = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.removeItem("hl_compatibility_mode");
 
-  // Clear event stores
+  // Reset event stores
   for (const k of Object.keys(m.pmEvents)) delete m.pmEvents[k];
   for (const k of Object.keys(m.recvCallbacks)) delete m.recvCallbacks[k];
+
+  // Reset centralized store state
+  act(() => {
+    store.dispatch({ type: "RESET_ALL" });
+  });
 
   // Re-wire implementations
   m.mockPMInitialize.mockResolvedValue("recv-peer-id");
@@ -295,6 +311,9 @@ beforeEach(() => {
   m.mockRecvProcessPassword.mockResolvedValue(undefined);
   m.mockClaimTransfer.mockResolvedValue({ id: "claimed-transfer" });
   m.mockUpdateTransferStatus.mockResolvedValue(undefined);
+  m.mockUpdateUserPresence.mockResolvedValue({ success: true });
+  m.mockResolvePeerPresenceByPeerId.mockResolvedValue(null);
+  m.mockClearOwnPresenceIfSessionMatches.mockResolvedValue(undefined);
   m.mockGetIceServers.mockResolvedValue([]);
   m.mockGetPeerConfigAsync.mockResolvedValue({ config: {} });
   m.mockIsSecureContext.mockReturnValue(true);
@@ -721,6 +740,56 @@ describe("useReceiveTransfer", () => {
             description: expect.stringContaining("Compatibility Mode"),
           })
         );
+        expect(result.current.showCompatibilitySuggestion).toBe(true);
+        expect(result.current.isCompatibilityModeEnabled).toBe(false);
+      });
+
+      it("enables compatibility mode and reinitializes receiver from error state", async () => {
+        const { result } = renderHook(() => useReceiveTransfer(defaultOptions()));
+
+        await waitFor(() => expect(result.current.myPeerId).toBe("recv-peer-id"));
+
+        await act(async () => {
+          const firewallBlockedCbs = m.pmEvents["firewall-blocked"];
+          if (firewallBlockedCbs) {
+            firewallBlockedCbs.forEach((cb) => cb());
+          }
+        });
+
+        expect(result.current.showCompatibilitySuggestion).toBe(true);
+
+        await act(async () => {
+          await result.current.handleEnableCompatibilityMode();
+        });
+
+        expect(localStorage.getItem("hl_compatibility_mode")).toBe("true");
+        expect(result.current.isCompatibilityModeEnabled).toBe(true);
+        expect(result.current.showCompatibilitySuggestion).toBe(false);
+        expect(m.mockToastSuccess).toHaveBeenCalledWith(
+          expect.stringContaining("Compatibility Mode enabled")
+        );
+      });
+
+      it("retryReceive clears transient receive errors and returns to idle", async () => {
+        const { result } = renderHook(() => useReceiveTransfer(defaultOptions()));
+
+        await waitFor(() => expect(result.current.myPeerId).toBe("recv-peer-id"));
+
+        await act(async () => {
+          const firewallBlockedCbs = m.pmEvents["firewall-blocked"];
+          if (firewallBlockedCbs) {
+            firewallBlockedCbs.forEach((cb) => cb());
+          }
+        });
+
+        expect(result.current.error).toContain("Network restrictions detected");
+
+        await act(async () => {
+          await result.current.retryReceive();
+        });
+
+        expect(result.current.error).toBe("");
+        expect(result.current.transferState.status).toBe("idle");
       });
     });
   });

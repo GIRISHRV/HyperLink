@@ -6,7 +6,11 @@ interface RadarVisualizerProps {
   className?: string;
 }
 
-export default function RadarVisualizer({ status, isPeerReady, className = "" }: RadarVisualizerProps) {
+export default function RadarVisualizer({
+  status,
+  isPeerReady,
+  className = "",
+}: RadarVisualizerProps) {
   // Determine ring animation and styling based on status
   let outerRing = "border-white/5";
   let midRing = "border-white/10";
@@ -17,12 +21,14 @@ export default function RadarVisualizer({ status, isPeerReady, className = "" }:
   if (status === "offering") {
     outerRing = "border-bauhaus-blue/20 animate-[ping_3s_linear_infinite]";
     midRing = "border-bauhaus-blue/30 scale-110";
-    innerRing = "border-bauhaus-blue/50 bg-bauhaus-blue/10 shadow-[0_0_30px_rgba(30,64,175,0.2)] animate-pulse";
+    innerRing =
+      "border-bauhaus-blue/50 bg-bauhaus-blue/10 shadow-[0_0_30px_rgba(30,64,175,0.2)] animate-pulse";
     dotColor = "bg-bauhaus-blue shadow-[0_0_15px_rgba(30,64,175,0.8)]";
   } else if (status === "transferring") {
     outerRing = "border-primary/20 animate-[ping_2s_linear_infinite]";
     midRing = "border-primary/30 scale-125";
-    innerRing = "border-primary/50 bg-primary/10 shadow-[0_0_30px_rgba(255,229,0,0.2)] animate-pulse";
+    innerRing =
+      "border-primary/50 bg-primary/10 shadow-[0_0_30px_rgba(255,229,0,0.2)] animate-pulse";
     dotColor = "bg-primary shadow-[0_0_15px_#ffe500]";
   } else if (status === "paused") {
     outerRing = "border-white/5";
@@ -48,7 +54,7 @@ export default function RadarVisualizer({ status, isPeerReady, className = "" }:
   let badgeText = "Scanning...";
   let badgeDot = "bg-primary shadow-[0_0_8px_rgba(255,229,0,0.6)]";
   if (status === "idle" && isPeerReady) {
-    badgeText = "System Ready";
+    badgeText = "Ready to Transfer";
     badgeDot = "bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]";
   } else if (status === "offering") {
     badgeText = "Signal Detected";
@@ -68,7 +74,10 @@ export default function RadarVisualizer({ status, isPeerReady, className = "" }:
   }
 
   return (
-    <section data-testid="radar-visualizer" className={`relative flex flex-col overflow-hidden border border-subtle-bauhaus bg-surface-deep ${className}`}>
+    <section
+      data-testid="radar-visualizer"
+      className={`relative flex flex-col overflow-hidden border border-subtle-bauhaus bg-surface-deep ${className}`}
+    >
       {/* Grid Background */}
       <div
         className="absolute inset-0 opacity-20 pointer-events-none z-0"
@@ -76,8 +85,7 @@ export default function RadarVisualizer({ status, isPeerReady, className = "" }:
           backgroundSize: "40px 40px",
           backgroundImage:
             "linear-gradient(to right, #3a3827 1px, transparent 1px), linear-gradient(to bottom, #3a3827 1px, transparent 1px)",
-          maskImage:
-            "linear-gradient(to bottom, black 40%, transparent 100%)",
+          maskImage: "linear-gradient(to bottom, black 40%, transparent 100%)",
         }}
       ></div>
 
@@ -86,21 +94,34 @@ export default function RadarVisualizer({ status, isPeerReady, className = "" }:
         {/* Radar Rings */}
         <div className="absolute flex items-center justify-center">
           {/* Outer Ring */}
-          <div className={`size-[300px] sm:size-[400px] border rounded-full flex items-center justify-center transition-all duration-700 ${outerRing}`}>
+          <div
+            className={`size-[300px] sm:size-[400px] border rounded-full flex items-center justify-center transition-all duration-700 ${outerRing}`}
+          >
             {/* Mid Ring */}
-            <div className={`size-[200px] sm:size-[260px] border rounded-full flex items-center justify-center transition-all duration-700 ${midRing}`}>
+            <div
+              className={`size-[200px] sm:size-[260px] border rounded-full flex items-center justify-center transition-all duration-700 ${midRing}`}
+            >
               {/* Inner Ring */}
-              <div className={`size-[100px] sm:size-[140px] border rounded-full backdrop-blur-sm flex items-center justify-center transition-all duration-700 ${innerRing}`}>
-                <div className={`size-3 rounded-full transition-all duration-500 ${dotColor} ${dotAnimation}`}></div>
+              <div
+                className={`size-[100px] sm:size-[140px] border rounded-full backdrop-blur-sm flex items-center justify-center transition-all duration-700 ${innerRing}`}
+              >
+                <div
+                  className={`size-3 rounded-full transition-all duration-500 ${dotColor} ${dotAnimation}`}
+                ></div>
               </div>
             </div>
           </div>
         </div>
 
         {/* Status Badge */}
-        <div className="absolute top-8 left-0 right-0 text-center z-20" data-testid="radar-status-badge">
+        <div
+          className="absolute top-8 left-0 right-0 text-center z-20"
+          data-testid="radar-status-badge"
+        >
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-elevated border border-subtle-bauhaus backdrop-blur-md">
-            <span className={`block size-2 rounded-full ${badgeDot} transition-colors duration-500`}></span>
+            <span
+              className={`block size-2 rounded-full ${badgeDot} transition-colors duration-500`}
+            ></span>
             <span className="text-xs font-mono text-muted uppercase transition-colors duration-500">
               {badgeText}
             </span>

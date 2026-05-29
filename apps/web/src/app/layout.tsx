@@ -55,49 +55,56 @@ import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { SwUpdateWatcher } from "@/components/sw-update-watcher";
 import { ServiceWorkerRegistration } from "@/components/sw-registration";
+import ReceiveRequestListener from "@/components/receive-request-listener";
+import ReceiveRequestResponseListener from "@/components/receive-request-response-listener";
+import PresenceHeartbeat from "@/components/presence-heartbeat";
+import UiPreferencesSync from "@/components/ui-preferences-sync";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages, getTranslations } from "next-intl/server";
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const messages = await getMessages();
+  const t = await getTranslations("common");
+
   return (
     <html lang="en" className="dark">
       <head>
-        <style
-          dangerouslySetInnerHTML={{
-            __html: `
-          .material-symbols-outlined {
-            font-family: 'Material Symbols Outlined';
-            font-weight: normal;
-            font-style: normal;
-            font-size: 24px;
-            line-height: 1;
-            letter-spacing: normal;
-            text-transform: none;
-            display: inline-block;
-            white-space: nowrap;
-            word-wrap: normal;
-            direction: ltr;
-            -webkit-font-feature-settings: 'liga';
-            -webkit-font-smoothing: antialiased;
-          }
-        `,
-          }}
-        />
+        <style>
+          {`
+            .material-symbols-outlined {
+              font-family: 'Material Symbols Outlined';
+              font-weight: normal;
+              font-style: normal;
+              font-size: 24px;
+              line-height: 1;
+              letter-spacing: normal;
+              text-transform: none;
+              display: inline-block;
+              white-space: nowrap;
+              word-wrap: normal;
+              direction: ltr;
+              -webkit-font-feature-settings: 'liga';
+              -webkit-font-smoothing: antialiased;
+            }
+          `}
+        </style>
       </head>
       <body
         className={`${spaceGrotesk.className} font-display selection:bg-primary selection:text-black bg-surface-deep min-h-screen flex flex-col`}
       >
-        <a
-          href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[200] focus:bg-primary focus:text-black focus:px-4 focus:py-2 focus:font-bold focus:uppercase focus:tracking-wider focus:text-sm"
-        >
-          Skip to main content
-        </a>
-        <div id="main-content" className="relative z-10 flex-1 flex flex-col">
-          {children}
-        </div>
-        {process.env.NODE_ENV !== "production" && process.env.SILENCE_CONSOLE === "true" && (
-          <script
-            dangerouslySetInnerHTML={{
-              __html: `
+        <NextIntlClientProvider messages={messages}>
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[200] focus:bg-primary focus:text-black focus:px-4 focus:py-2 focus:font-bold focus:uppercase focus:tracking-wider focus:text-sm"
+          >
+            {t("skipToMain")}
+          </a>
+          <div id="main-content" className="relative z-10 flex-1 flex flex-col">
+            {children}
+          </div>
+          {process.env.NODE_ENV !== "production" && process.env.SILENCE_CONSOLE === "true" && (
+            <script>
+              {`
                 (function() {
                   if (typeof window !== 'undefined') {
                     // Silence dev logs per user preference for a clean console
@@ -108,23 +115,27 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     window.console.info = noop;
                   }
                 })();
-              `,
-            }}
-          />
-        )}
-        <BackgroundGrid />
-        <ClipboardListener />
-        <KeyboardShortcutsProvider />
-        {process.env.NODE_ENV === "production" && (
-          <>
-            <Analytics />
-            <SpeedInsights />
-          </>
-        )}
-        <Toaster />
-        <GlobalFooter />
-        <ServiceWorkerRegistration />
-        <SwUpdateWatcher />
+              `}
+            </script>
+          )}
+          <BackgroundGrid />
+          <UiPreferencesSync />
+          <ClipboardListener />
+          <PresenceHeartbeat />
+          <ReceiveRequestListener />
+          <ReceiveRequestResponseListener />
+          <KeyboardShortcutsProvider />
+          {process.env.NODE_ENV === "production" && (
+            <>
+              <Analytics />
+              <SpeedInsights />
+            </>
+          )}
+          <Toaster />
+          <GlobalFooter />
+          <ServiceWorkerRegistration />
+          <SwUpdateWatcher />
+        </NextIntlClientProvider>
       </body>
     </html>
   );

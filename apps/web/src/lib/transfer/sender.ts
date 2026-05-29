@@ -1,11 +1,12 @@
 import type { DataConnection } from "peerjs";
 import type { PeerMessage, FileOfferPayload, ChunkPayload, TransferProgress } from "@repo/types";
 import { generateTransferId, logger } from "@repo/utils";
-import { generateSalt, arrayBufferToBase64 } from "@/lib/utils/crypto";
-import { encryptionWorkerClient } from "@/lib/utils/encryption-worker-client";
+import { generateSalt, arrayBufferToBase64, deriveKey, encryptChunk } from "@/lib/utils/crypto";
 import { validatePeerMessage } from "@/lib/utils/peer-message-validator";
+import eventBus from "../events/event-bus";
 import { transferMetrics } from "@/lib/monitoring/transfer-metrics";
 import type { TransferStatus } from "@/lib/hooks/use-transfer-state";
+import { StreamsEngine } from "./streams-engine";
 
 const MIN_CHUNK_SIZE = 64 * 1024; // 64KB minimum
 const MAX_CHUNK_SIZE = 1024 * 1024; // 1MB maximum (higher can cause WebRTC buffer issues)
@@ -13,7 +14,7 @@ const INITIAL_WINDOW_SIZE = 16;
 const MAX_BUFFERED_AMOUNT = 1 * 1024 * 1024; // 1MB total backpressure limit
 const BUFFER_LOW_WATERMARK = 256 * 1024; // 256KB for scaling up
 const BUFFER_HIGH_WATERMARK = 768 * 1024; // 768KB for scaling down
-const RTT_THRESHOLD_FAST = 80; // Scale up if RTT < 80ms
+const RTT_THRESHOLD_FAST = 150; // Scale up if RTT < 150ms (generous to cover IndexedDB writes)
 const RTT_THRESHOLD_SLOW = 250; // Scale down if RTT > 250ms
 const CONSECUTIVE_FAST_ACKS = 8; // Threshold to scale up chunk size
 
@@ -44,11 +45,16 @@ export class FileSender {
   private probeCount: number = 0;
   private readonly PROBE_INTERVAL = 3000;
   private readonly MAX_PROBES = 5;
+  // Finalization helpers
+  private expectedFileHash?: string | undefined;
+  private finalizeTimer: NodeJS.Timeout | null = null;
+  private readonly FINALIZE_TIMEOUT = 15000; // ms
 
   // Encryption state
   private salt?: Uint8Array;
-  private cryptoKey?: CryptoKey;
+  private cryptoKey?: Uint8Array;
   private onLog?: (msg: string) => void;
+  private streamsEngine?: StreamsEngine;
 
   constructor(file: File, connection: DataConnection, dbTransferId?: string) {
     this.file = file;
@@ -61,6 +67,17 @@ export class FileSender {
       { transferId: this.transferId, dbTransferId, fileSize: file.size },
       "[SENDER] Initialized FileSender with Dynamic Chunking"
     );
+  }
+
+  /**
+   * Helper to safely get the underlying RTCDataChannel supporting standard PeerJS properties
+   */
+  private getRawDataChannel(): RTCDataChannel | undefined {
+    const peerConn = this.connection as unknown as {
+      dataChannel?: RTCDataChannel;
+      _dc?: RTCDataChannel;
+    };
+    return peerConn.dataChannel || peerConn._dc;
   }
 
   /**
@@ -80,14 +97,7 @@ export class FileSender {
       this.onLog?.("[SEC] Encryption enabled: Generating cryptographic salt...");
       this.salt = generateSalt();
       logger.debug({ saltLength: this.salt.length }, "[SENDER] Generated salt");
-      this.onLog?.("[SEC] Deriving AES-GCM 256-bit key from passphrase...");
-      const result = await encryptionWorkerClient.deriveKey(password, this.salt);
-      this.cryptoKey = result.key;
-      // Update salt from worker result to ensure consistency
-      this.salt = result.salt;
-      logger.debug({ resultSaltLength: this.salt.length }, "[SENDER] Received salt from worker");
-      // FINDING-018: Do NOT store `password` on `this` — the non-extractable
-      // CryptoKey is sufficient. Plaintext password goes out of scope here.
+      this.cryptoKey = await deriveKey(password, this.salt);
       logger.debug("[SENDER] 🔐 Encryption enabled and key derived");
       this.onLog?.("[SEC] 🔐 Key derived successfully.");
     } catch (e) {
@@ -101,6 +111,26 @@ export class FileSender {
    * Send file offer to receiver with defensive check
    */
   async sendOffer(): Promise<string> {
+    // Compute file SHA-256 to enable end-to-end verification by receiver
+    let fileHashBase64: string | undefined;
+    try {
+      const buf = await this.file.arrayBuffer();
+      const digest = await crypto.subtle.digest("SHA-256", buf);
+      // crypto.subtle.digest returns an ArrayBuffer; convert to Uint8Array for helper
+      fileHashBase64 = arrayBufferToBase64(new Uint8Array(digest));
+      logger.debug({ hash: fileHashBase64?.slice(0, 8) }, "[SENDER] File hash computed (SHA-256)");
+      // Emit structured event for the offer including file hash
+      eventBus.dispatchEvent({
+        type: "TRANSFER_OFFER",
+        transferId: this.transferId,
+        filename: this.file.name,
+        fileSize: this.file.size,
+        totalChunks: this.totalChunks,
+        fileHash: fileHashBase64,
+      });
+    } catch (e) {
+      logger.warn({ e }, "[SENDER] Failed to compute file hash before offer (continuing)");
+    }
     const saltBase64 = this.salt ? arrayBufferToBase64(this.salt) : undefined;
     logger.debug(
       {
@@ -125,9 +155,13 @@ export class FileSender {
         dbTransferId: this.dbTransferId,
         isEncrypted: !!this.cryptoKey,
         salt: saltBase64,
+        fileHash: fileHashBase64,
       },
       timestamp: Date.now(),
     };
+
+    // Persist expected hash for later verification
+    this.expectedFileHash = fileHashBase64;
 
     logger.debug({ offerMessage }, "[SENDER] 📤 Sending FILE-OFFER to receiver");
     this.onLog?.(
@@ -139,7 +173,8 @@ export class FileSender {
   }
 
   /**
-   * Start Sliding Window transfer
+   * Start transfer — delegates to StreamsEngine when NEXT_PUBLIC_STREAMS_ENGINE=true,
+   * otherwise runs the classic sliding-window pump/ack engine.
    */
   async startTransfer(onProgress?: (progress: TransferProgress) => void): Promise<void> {
     if (this.status === "transferring" || this.status === "paused") {
@@ -153,6 +188,61 @@ export class FileSender {
 
     // Start metrics collection
     transferMetrics.startTransfer(this.transferId, this.file.size);
+
+    // ── Feature flag: NEXT_PUBLIC_STREAMS_ENGINE ─────────────────────────────
+    if (process.env.NEXT_PUBLIC_STREAMS_ENGINE === "true") {
+      logger.debug("[SENDER] 🌊 STREAMS ENGINE enabled — using StreamsEngine");
+      this.onLog?.("[SYS] 🌊 Streams engine active (NEXT_PUBLIC_STREAMS_ENGINE=true)");
+
+      return new Promise<void>((resolve, reject) => {
+        let isAccepted = false;
+
+        const onData = (raw: unknown) => {
+          const message = validatePeerMessage(raw);
+          if (!message || message.transferId !== this.transferId) return;
+
+          if (message.type === "file-accept" && !isAccepted) {
+            logger.debug("[SENDER] Received file-accept (streams engine), starting...");
+            this.onLog?.("[SYS] Received file-accept, starting stream transfer...");
+            isAccepted = true;
+            this.acceptedCallback?.();
+
+            this.streamsEngine = new StreamsEngine({
+              file: this.file,
+              transferId: this.transferId,
+              connection: this.connection,
+              cryptoKey: this.cryptoKey,
+              salt: this.salt,
+              onProgress,
+              onLog: this.onLog,
+            });
+
+            this.streamsEngine
+              .run()
+              .then(() => {
+                this.status = "complete";
+                transferMetrics.completeTransfer(this.transferId, true);
+                this.connection.off("data", onData);
+                resolve();
+              })
+              .catch((err) => {
+                this.status = "failed";
+                transferMetrics.completeTransfer(this.transferId, false);
+                this.connection.off("data", onData);
+                reject(err);
+              });
+          } else if (message.type === "transfer-cancel") {
+            this.status = "failed";
+            this.connection.off("data", onData);
+            if (this.streamsEngine) this.streamsEngine.cancel();
+            reject(new Error("Transfer cancelled by receiver"));
+          }
+        };
+
+        this.connection.on("data", onData);
+      });
+    }
+    // ─────────────────────────────────────────────────────────────────────────
 
     return new Promise((resolve, reject) => {
       this.rejectTransfer = reject;
@@ -238,6 +328,16 @@ export class FileSender {
           // Receiver confirmed chunk, slide window
           const { chunkIndex } = message.payload as { chunkIndex: number };
 
+          logger.debug(
+            {
+              chunkIndex,
+              activeChunks: this.activeChunks,
+              bytesProcessed: this.bytesProcessed,
+              windowSize: this.windowSize,
+            },
+            "[SENDER] Received ACK"
+          );
+
           // Performance measurement & scaling
           const range = this.chunkRanges.get(chunkIndex);
           if (!range) {
@@ -261,15 +361,20 @@ export class FileSender {
 
           // Completion check: All file bytes processed AND all active chunks acked
           if (this.bytesProcessed >= this.file.size && this.activeChunks <= 0) {
-            cleanup();
-            transferMetrics.completeTransfer(this.transferId, true);
-            this.sendComplete()
-              .catch((err) => {
-                logger.error({ err }, "[SENDER] Final complete failed");
-              })
-              .finally(() => {
-                resolve();
-              });
+            // Do not finalize locally; await receiver's durable confirmation (transfer-ready)
+            this.onLog?.(
+              "[SYS] All chunks sent and ACKed locally. Awaiting receiver durable confirmation (transfer-ready)..."
+            );
+            // Flagging awaiting transfer-ready is not required; we rely on timers/probes
+            // Start a finalize timeout to detect stalled finalization
+            if (this.finalizeTimer) clearTimeout(this.finalizeTimer);
+            this.finalizeTimer = setTimeout(() => {
+              logger.warn(
+                { transferId: this.transferId },
+                "[SENDER] Waiting for transfer-ready timed out, sending probe"
+              );
+              this.sendProbe().catch(() => {});
+            }, this.FINALIZE_TIMEOUT);
             return;
           }
 
@@ -303,6 +408,90 @@ export class FileSender {
           this.status = "transferring";
           this.pauseCallback?.(false);
           this.pump();
+        } else if (message.type === "transfer-ready") {
+          // Receiver indicates it has durably persisted all chunks (or up to payload.lastPersistedChunk)
+          const payload = message.payload as {
+            lastPersistedChunk?: number;
+            fileHash?: string;
+          } | null;
+          logger.debug({ payload }, "[SENDER] Received transfer-ready from receiver");
+          // Basic validation - ensure receiver persisted expected last chunk
+          const last = payload?.lastPersistedChunk ?? -1;
+          if (last < this.currentChunk - 1) {
+            logger.warn(
+              { last, expected: this.currentChunk - 1 },
+              "[SENDER] transfer-ready reported incomplete persistence; continuing to wait"
+            );
+            return;
+          }
+
+          // If receiver returned a fileHash, validate quickly
+          if (
+            payload?.fileHash &&
+            this.expectedFileHash &&
+            payload.fileHash !== this.expectedFileHash
+          ) {
+            logger.error(
+              { expected: this.expectedFileHash, got: payload.fileHash },
+              "[SENDER] File hash mismatch on transfer-ready! Aborting"
+            );
+            this.sendError("File hash mismatch on transfer-ready").catch(() => {});
+            cleanup();
+            reject(new Error("File hash mismatch during finalization"));
+            return;
+          }
+
+          // Acknowledge by sending transfer-commit to ask receiver to assemble/commit
+          const commitMsg: PeerMessage = {
+            type: "transfer-commit",
+            transferId: this.transferId,
+            payload: null,
+            timestamp: Date.now(),
+          };
+          this.safeSend(commitMsg).catch((err) =>
+            logger.error({ err }, "[SENDER] Failed to send transfer-commit")
+          );
+          this.onLog?.("[SYS] Sent transfer-commit to receiver, awaiting transfer-complete...");
+          return;
+        } else if (message.type === "transfer-complete") {
+          const payload = message.payload as { fileHash?: string } | null;
+          // Validate final hash if present
+          if (
+            payload?.fileHash &&
+            this.expectedFileHash &&
+            payload.fileHash !== this.expectedFileHash
+          ) {
+            logger.error(
+              { expected: this.expectedFileHash, got: payload.fileHash },
+              "[SENDER] File hash mismatch on transfer-complete! Marking as failed"
+            );
+            cleanup();
+            transferMetrics.completeTransfer(this.transferId, false);
+            // Emit event for failed completion
+            eventBus.dispatchEvent({
+              type: "TRANSFER_COMPLETE",
+              transferId: this.transferId,
+              fileHash: payload.fileHash,
+              success: false,
+            });
+            reject(new Error("File hash mismatch at completion"));
+            return;
+          }
+
+          // Successful completion
+          cleanup();
+          transferMetrics.completeTransfer(this.transferId, true);
+          this.status = "complete";
+          logger.debug("[SENDER] Transfer completed by receiver confirmation");
+          // Emit deterministic TRANSFER_COMPLETE event
+          eventBus.dispatchEvent({
+            type: "TRANSFER_COMPLETE",
+            transferId: this.transferId,
+            fileHash: payload?.fileHash,
+            success: true,
+          });
+          resolve();
+          return;
         }
       });
 
@@ -319,9 +508,9 @@ export class FileSender {
     // While we have chunks left AND window has space
     while (this.bytesProcessed < this.file.size && this.activeChunks < this.windowSize) {
       // Check backpressure — stop pushing if the WebRTC DataChannel buffer is saturated.
-      // PeerJS exposes dataChannel on DataConnection at runtime; we cast to access it.
-      const peerConn = this.connection as unknown as { dataChannel?: RTCDataChannel };
-      const bufferedAmount = peerConn.dataChannel?.bufferedAmount ?? 0;
+      // PeerJS exposes dataChannel/._dc on DataConnection at runtime; we use our helper.
+      const rawChannel = this.getRawDataChannel();
+      const bufferedAmount = rawChannel?.bufferedAmount ?? 0;
 
       if (bufferedAmount > MAX_BUFFERED_AMOUNT) {
         // Apply immediate backpressure and scale down window
@@ -380,10 +569,10 @@ export class FileSender {
     if ((this.status as string) === "cancelled") return;
 
     // AUDIT FIX: Check data channel state after async read to avoid TOCTOU gap
-    const peerConn = this.connection as unknown as { dataChannel?: RTCDataChannel };
-    if (peerConn.dataChannel?.readyState !== "open") {
+    const rawChannel = this.getRawDataChannel();
+    if (rawChannel?.readyState !== "open") {
       logger.warn(
-        { chunkIndex, readyState: peerConn.dataChannel?.readyState },
+        { chunkIndex, readyState: rawChannel?.readyState },
         "[SENDER] Data channel closed during chunk read"
       );
       this.onLog?.(`[WARN] [NET] Data channel closed during chunk ${chunkIndex} read`);
@@ -397,7 +586,7 @@ export class FileSender {
     // Encrypt if key is present
     if (this.cryptoKey) {
       try {
-        arrayBuffer = await encryptionWorkerClient.encrypt(arrayBuffer, this.cryptoKey);
+        arrayBuffer = await encryptChunk(arrayBuffer, this.cryptoKey, this.salt);
       } catch (e) {
         logger.error({ e }, "[SENDER] Encryption failed for chunk " + chunkIndex);
         this.onLog?.(`[ERR] [SEC] Encryption failed for chunk ${chunkIndex}.`);
@@ -429,6 +618,12 @@ export class FileSender {
       },
       timestamp: Date.now(),
     };
+
+    // Update the range with the actual send time to get a clean RTT!
+    const range = this.chunkRanges.get(chunkIndex);
+    if (range) {
+      range.startTime = Date.now();
+    }
 
     this.safeSend(chunkMessage).catch((err) => {
       logger.error({ err }, "[SENDER] Failed to send chunk");
@@ -531,8 +726,8 @@ export class FileSender {
     try {
       this.connection.send(message);
     } catch (err: unknown) {
-      const conn = this.connection as unknown as { dataChannel: { readyState: string } };
-      logger.error({ readyState: conn.dataChannel?.readyState, err }, "[SENDER] Send failed");
+      const rawChannel = this.getRawDataChannel();
+      logger.error({ readyState: rawChannel?.readyState, err }, "[SENDER] Send failed");
 
       // If it's a "not open" error despite the check, wait a tick and retry once
       const errMsg = err instanceof Error ? err.message : String(err);
@@ -570,6 +765,10 @@ export class FileSender {
     // Stop the pump loop immediately so no more chunks are sent
     this.status = "paused";
 
+    if (this.streamsEngine) {
+      this.streamsEngine.cancel();
+    }
+
     // Record cancellation in metrics
     transferMetrics.completeTransfer(this.transferId, false);
 
@@ -601,6 +800,11 @@ export class FileSender {
   async pause(): Promise<void> {
     if (this.status === "paused" || this.status === "cancelled") return;
     this.status = "paused";
+
+    if (this.streamsEngine) {
+      this.streamsEngine.pause();
+    }
+
     transferMetrics.recordPause(this.transferId);
     const pauseMessage: PeerMessage = {
       type: "transfer-pause",
@@ -618,6 +822,11 @@ export class FileSender {
   async resume(): Promise<void> {
     if (this.status !== "paused") return;
     this.status = "transferring";
+
+    if (this.streamsEngine) {
+      this.streamsEngine.resume();
+    }
+
     transferMetrics.recordResume(this.transferId);
     const resumeMessage: PeerMessage = {
       type: "transfer-resume",
@@ -627,7 +836,9 @@ export class FileSender {
     };
     await this.safeSend(resumeMessage);
     logger.debug("[SENDER] Transfer resumed, pumping...");
-    this.pump();
+    if (!this.streamsEngine) {
+      this.pump();
+    }
   }
 
   /**
@@ -748,7 +959,7 @@ export class FileSender {
     try {
       let arrayBuffer = await this.file.slice(start, end).arrayBuffer();
       if (this.cryptoKey) {
-        arrayBuffer = await encryptionWorkerClient.encrypt(arrayBuffer, this.cryptoKey);
+        arrayBuffer = await encryptChunk(arrayBuffer, this.cryptoKey, this.salt);
       }
 
       const probeMessage: PeerMessage<ChunkPayload> = {
@@ -792,8 +1003,8 @@ export class FileSender {
     if (rtt < RTT_THRESHOLD_FAST) {
       this.fastAckCount++;
       // Proactive check: only scale up if buffer is healthy (low watermark)
-      const peerConn = this.connection as unknown as { dataChannel?: RTCDataChannel };
-      const bufferedAmount = peerConn.dataChannel?.bufferedAmount ?? 0;
+      const rawChannel = this.getRawDataChannel();
+      const bufferedAmount = rawChannel?.bufferedAmount ?? 0;
 
       if (
         this.fastAckCount >= CONSECUTIVE_FAST_ACKS &&

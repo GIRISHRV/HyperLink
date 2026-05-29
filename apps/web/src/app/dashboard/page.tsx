@@ -7,13 +7,29 @@ import EmptyState from "@/components/empty-state";
 import { Ripple } from "@/components/ripple";
 import { Button } from "@/components/ui/button";
 import { formatFileSize, STATUS_CONFIG } from "@repo/utils";
-import type { StatusConfigKey } from "@repo/utils";
 import AppHeader from "@/components/app-header";
 import Link from "next/link";
 import { useAdminStatus } from "@/lib/hooks/use-admin-status";
+import { useTranslations } from "next-intl";
+import {
+  HeroSkeleton,
+  MetricCardSkeleton,
+  PanelSkeleton,
+  PageHeaderSkeleton,
+} from "@/components/skeletons";
+
+function getSafeStatusStyle(status: string) {
+  if (status === "complete") return STATUS_CONFIG.complete;
+  if (status === "transferring") return STATUS_CONFIG.transferring;
+  if (status === "connecting") return STATUS_CONFIG.connecting;
+  if (status === "failed") return STATUS_CONFIG.failed;
+  if (status === "paused") return STATUS_CONFIG.paused;
+  return STATUS_CONFIG.cancelled;
+}
 
 function AdminQuickAccess({ userId }: { userId: string }) {
   const { isAdmin, loading } = useAdminStatus(userId);
+  const t = useTranslations("dashboard");
 
   if (loading || !isAdmin) {
     return null;
@@ -24,22 +40,22 @@ function AdminQuickAccess({ userId }: { userId: string }) {
       <div className="relative z-10">
         <div className="flex justify-between items-start mb-4">
           <h3 className="text-xs font-bold text-gray-400 uppercase tracking-[0.14em]">
-            Administration
+            {t("admin.title")}
           </h3>
-          <span className="material-symbols-outlined text-bauhaus-blue">security</span>
+          <span className="material-symbols-outlined text-bauhaus-blue">{"security"}</span>
         </div>
         <div className="space-y-3">
           <Link
             href="/admin"
             className="block w-full bg-bauhaus-blue/10 hover:bg-bauhaus-blue/20 border border-bauhaus-blue/30 hover:border-bauhaus-blue text-bauhaus-blue font-bold py-2 px-3 transition-all text-xs uppercase tracking-wider text-center rounded-lg"
           >
-            Admin Dashboard
+            {t("admin.dashboard")}
           </Link>
           <Link
             href="/admin/incidents"
             className="block w-full bg-bauhaus-red/10 hover:bg-bauhaus-red/20 border border-bauhaus-red/30 hover:border-bauhaus-red text-bauhaus-red font-bold py-2 px-3 transition-all text-xs uppercase tracking-wider text-center rounded-lg"
           >
-            Manage Incidents
+            {t("admin.incidents")}
           </Link>
         </div>
       </div>
@@ -52,30 +68,29 @@ export default function DashboardPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const { transfers, loading: transfersLoading, removeTransfer } = useUserTransfersRealtime();
   const { user, loading } = useRequireAuth();
+  const t = useTranslations("dashboard");
 
   if (loading) {
     return (
       <div className="min-h-screen p-6 md:p-8 lg:p-12 animate-reveal relative overflow-hidden">
         <div className="max-w-7xl mx-auto relative z-10 animate-pulse">
-          <div className="h-10 w-72 rounded-lg bg-white/10 mb-3" />
-          <div className="h-4 w-[28rem] max-w-full rounded-full bg-white/5 mb-8" />
+          <div className="mb-6">
+            <PageHeaderSkeleton />
+          </div>
+
+          <HeroSkeleton className="mb-8" />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
-            {[1, 2].map((card) => (
-              <div key={card} className="rounded-xl border border-white/10 bg-white/5 p-5">
-                <div className="h-3 w-24 rounded-full bg-white/10 mb-4" />
-                <div className="h-10 w-20 rounded-lg bg-white/10 mb-3" />
-                <div className="h-3 w-36 rounded-full bg-white/5" />
-              </div>
-            ))}
+            <MetricCardSkeleton />
+            <MetricCardSkeleton />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-            <div className="h-48 rounded-xl border border-white/10 bg-white/5" />
-            <div className="h-48 rounded-xl border border-white/10 bg-white/5" />
+            <PanelSkeleton />
+            <PanelSkeleton />
           </div>
 
-          <div className="h-[360px] rounded-xl border border-white/10 bg-white/5" />
+          <PanelSkeleton className="h-[360px]" />
         </div>
       </div>
     );
@@ -102,18 +117,16 @@ export default function DashboardPage() {
           <section className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 border-b border-white/10 pb-4">
             <div>
               <h1 className="text-3xl md:text-4xl font-black text-white tracking-tight uppercase">
-                Dashboard
+                {t("title")}
               </h1>
-              <p className="text-sm text-gray-400 mt-1 max-w-xl">
-                Quick transfer actions and the stats that actually matter.
-              </p>
+              <p className="text-sm text-gray-400 mt-1 max-w-xl">{t("subtitle")}</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" className="rounded-lg" asChild>
-                <Link href="/send">Send File</Link>
+                <Link href="/send">{t("sendFile")}</Link>
               </Button>
               <Button size="sm" variant="outline" className="rounded-lg" asChild>
-                <Link href="/receive">Receive File</Link>
+                <Link href="/receive">{t("receiveFile")}</Link>
               </Button>
             </div>
           </section>
@@ -128,9 +141,11 @@ export default function DashboardPage() {
                   data-testid="data-moved-label"
                   className="text-[11px] font-bold text-gray-500 uppercase tracking-widest"
                 >
-                  Total Data Moved
+                  {t("totalDataMoved")}
                 </p>
-                <span className="material-symbols-outlined text-primary text-sm">analytics</span>
+                <span className="material-symbols-outlined text-primary text-sm">
+                  {"analytics"}
+                </span>
               </div>
               <p
                 data-testid="data-moved-value"
@@ -138,17 +153,15 @@ export default function DashboardPage() {
               >
                 {formatFileSize(totalShared)}
               </p>
-              <p className="text-xs text-gray-400 mt-2">Across all authenticated transfers</p>
+              <p className="text-xs text-gray-400 mt-2">{t("totalDataMovedDesc")}</p>
             </div>
 
             <div className="rounded-xl bg-surface-elevated border border-white/10 p-5 relative overflow-hidden">
               <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-2">
-                Completed Transfers
+                {t("completedTransfers")}
               </p>
               <p className="text-4xl font-black text-white tracking-tight">{completedTransfers}</p>
-              <p className="text-xs text-gray-400 mt-2">
-                Successfully finished end-to-end transfers
-              </p>
+              <p className="text-xs text-gray-400 mt-2">{t("completedTransfersDesc")}</p>
             </div>
           </section>
 
@@ -161,23 +174,20 @@ export default function DashboardPage() {
               className="group relative rounded-xl bg-surface-elevated border border-bauhaus-blue/35 p-8 md:p-10 overflow-hidden"
             >
               <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                <span className="material-symbols-outlined text-[120px]">upload_file</span>
+                <span className="material-symbols-outlined text-[120px]">{"upload_file"}</span>
               </div>
               <div className="relative z-10 flex flex-col gap-6">
                 <div>
                   <h2 className="font-black text-3xl md:text-4xl text-white mb-2 uppercase tracking-tight">
-                    Send File
+                    {t("sendAction.title")}
                   </h2>
-                  <p className="text-gray-400 max-w-md">
-                    Start a secure peer-to-peer session and push files directly with end-to-end
-                    encryption.
-                  </p>
+                  <p className="text-gray-400 max-w-md">{t("sendAction.description")}</p>
                 </div>
                 <Button className="relative overflow-hidden self-start" size="lg" asChild>
                   <Link href="/send">
-                    <span className="relative z-10">Launch Sender</span>
+                    <span className="relative z-10">{t("sendAction.button")}</span>
                     <span className="material-symbols-outlined text-lg relative z-10">
-                      arrow_forward
+                      {"arrow_forward"}
                     </span>
                     <Ripple color="rgba(0,0,0,0.2)" />
                   </Link>
@@ -190,17 +200,14 @@ export default function DashboardPage() {
               className="group relative rounded-xl bg-surface-elevated border border-bauhaus-red/35 p-8 md:p-10 overflow-hidden"
             >
               <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                <span className="material-symbols-outlined text-[120px]">download</span>
+                <span className="material-symbols-outlined text-[120px]">{"download"}</span>
               </div>
               <div className="relative z-10 flex flex-col gap-6">
                 <div>
                   <h2 className="font-black text-3xl md:text-4xl text-white mb-2 uppercase tracking-tight">
-                    Receive File
+                    {t("receiveAction.title")}
                   </h2>
-                  <p className="text-gray-400 max-w-md">
-                    Open your secure inbox, share your receiver code, and accept trusted incoming
-                    transfers.
-                  </p>
+                  <p className="text-gray-400 max-w-md">{t("receiveAction.description")}</p>
                 </div>
                 <Button
                   variant="outline"
@@ -209,7 +216,7 @@ export default function DashboardPage() {
                   asChild
                 >
                   <Link href="/receive">
-                    <span className="relative z-10">Open Receiver</span>
+                    <span className="relative z-10">{t("receiveAction.button")}</span>
                     <Ripple />
                   </Link>
                 </Button>
@@ -220,30 +227,47 @@ export default function DashboardPage() {
           <section>
             <div className="flex items-end justify-between mb-4 border-b border-white/10 pb-2">
               <h3 className="font-black text-xl text-white uppercase tracking-tight">
-                Recent Activity
+                {t("recentActivity")}
               </h3>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="relative overflow-hidden text-gray-400 hover:text-white"
-                asChild
-              >
-                <Link href="/history" data-testid="view-all-history-button">
-                  <span className="relative z-10">View All History</span>
-                  <span className="material-symbols-outlined text-sm relative z-10">
-                    arrow_right_alt
-                  </span>
-                  <Ripple />
-                </Link>
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="relative overflow-hidden text-gray-400 hover:text-white"
+                  asChild
+                >
+                  <Link href="/saved" data-testid="view-saved-peers-button">
+                    <span className="relative z-10">{t("savedPeers")}</span>
+                    <span className="material-symbols-outlined text-sm relative z-10">
+                      {"bookmark"}
+                    </span>
+                    <Ripple />
+                  </Link>
+                </Button>
+
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="relative overflow-hidden text-gray-400 hover:text-white"
+                  asChild
+                >
+                  <Link href="/history" data-testid="view-all-history-button">
+                    <span className="relative z-10">{t("viewAllHistory")}</span>
+                    <span className="material-symbols-outlined text-sm relative z-10">
+                      {"arrow_right_alt"}
+                    </span>
+                    <Ripple />
+                  </Link>
+                </Button>
+              </div>
             </div>
 
             <div className="bg-surface-elevated rounded-xl overflow-hidden border border-white/10">
               <div className="grid grid-cols-12 gap-4 px-6 py-3 bg-black/20 text-xs font-bold text-gray-500 uppercase tracking-wider border-b border-white/5">
-                <div className="col-span-5 md:col-span-4">Filename</div>
-                <div className="col-span-2 md:col-span-2">Size</div>
-                <div className="hidden md:block md:col-span-3">Created</div>
-                <div className="col-span-5 md:col-span-3 text-right">Status</div>
+                <div className="col-span-5 md:col-span-4">{t("table.filename")}</div>
+                <div className="col-span-2 md:col-span-2">{t("table.size")}</div>
+                <div className="hidden md:block md:col-span-3">{t("table.created")}</div>
+                <div className="col-span-5 md:col-span-3 text-right">{t("table.status")}</div>
               </div>
 
               {transfersLoading ? (
@@ -272,9 +296,9 @@ export default function DashboardPage() {
               ) : sortedTransfers.length === 0 ? (
                 <div className="py-12 flex justify-center">
                   <EmptyState
-                    title="No Transfers Yet"
-                    description="Start your first transfer now. Send a file to a trusted peer and return here to track results."
-                    actionLabel="Start First Transfer"
+                    title={t("empty.title")}
+                    description={t("empty.description")}
+                    actionLabel={t("empty.button")}
                     actionLink="/send"
                     icon="swap_horiz"
                   />
@@ -287,13 +311,12 @@ export default function DashboardPage() {
                       : idx % 3 === 1
                         ? "bg-bauhaus-blue"
                         : "bg-bauhaus-red";
-                  const statusStyle =
-                    STATUS_CONFIG[transfer.status as StatusConfigKey] || STATUS_CONFIG.cancelled;
-                  const mobileStatusLabel =
+                  const statusStyle = getSafeStatusStyle(transfer.status);
+                  const mobileStatusText =
                     transfer.status === "cancelled"
-                      ? "cancel"
+                      ? t("mobileStatus.cancel")
                       : transfer.status === "transferring"
-                        ? "live"
+                        ? t("mobileStatus.live")
                         : transfer.status;
 
                   return (
@@ -304,7 +327,7 @@ export default function DashboardPage() {
                       <div className={`absolute left-0 top-0 bottom-0 w-1 ${colorStrip}`}></div>
                       <div className="col-span-5 md:col-span-4 flex items-center gap-3">
                         <div className="bg-white/10 p-2 rounded-none text-white">
-                          <span className="material-symbols-outlined text-sm">description</span>
+                          <span className="material-symbols-outlined text-sm">{"description"}</span>
                         </div>
                         <div className="min-w-0">
                           <p className="text-sm font-bold text-white truncate">
@@ -338,33 +361,39 @@ export default function DashboardPage() {
                           <span
                             className={`md:hidden text-[10px] font-bold ${statusStyle.text} uppercase`}
                           >
-                            {mobileStatusLabel}
+                            {mobileStatusText}
                           </span>
                         </div>
                         {confirmDeleteId === transfer.id ? (
                           <div className="hidden md:flex items-center gap-1">
                             <button
+                              type="button"
                               onClick={() => handleDelete(transfer.id)}
+                              aria-label={`Confirm delete transfer ${transfer.filename}`}
                               className="p-1 bg-red-500/20 text-red-400 hover:bg-red-500/40 transition-all active:scale-90 rounded-none"
                               title="Confirm delete"
                             >
-                              <span className="material-symbols-outlined text-sm">check</span>
+                              <span className="material-symbols-outlined text-sm">{"check"}</span>
                             </button>
                             <button
+                              type="button"
                               onClick={() => setConfirmDeleteId(null)}
+                              aria-label={`Cancel delete transfer ${transfer.filename}`}
                               className="p-1 text-gray-400 hover:text-white transition-all active:scale-90 rounded-none"
                               title="Cancel"
                             >
-                              <span className="material-symbols-outlined text-sm">close</span>
+                              <span className="material-symbols-outlined text-sm">{"close"}</span>
                             </button>
                           </div>
                         ) : (
                           <button
+                            type="button"
                             onClick={() => setConfirmDeleteId(transfer.id)}
+                            aria-label={`Delete transfer ${transfer.filename}`}
                             className="hidden md:block p-1 text-gray-500 hover:text-red-400 transition-all active:scale-90 opacity-0 group-hover:opacity-100 rounded-none"
                             title="Delete transfer"
                           >
-                            <span className="material-symbols-outlined text-sm">delete</span>
+                            <span className="material-symbols-outlined text-sm">{"delete"}</span>
                           </button>
                         )}
                       </div>

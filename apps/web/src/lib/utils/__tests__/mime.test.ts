@@ -20,7 +20,7 @@ describe("getMimeType", () => {
     ["modern.webp", "image/webp"],
     ["vector.svg", "image/svg+xml"],
     ["next-gen.avif", "image/avif"],
-    ["favicon.ico", "image/x-icon"],
+    ["favicon.ico", "image/vnd.microsoft.icon"],
   ])("returns correct MIME for image: %s → %s", (filename, expected) => {
     expect(getMimeType(filename)).toBe(expected);
   });
@@ -45,7 +45,7 @@ describe("getMimeType", () => {
     ["song.mp3", "audio/mpeg"],
     ["sound.wav", "audio/wav"],
     ["voice.ogg", "audio/ogg"],
-    ["lossless.flac", "audio/flac"],
+    ["lossless.flac", "audio/x-flac"],
   ])("returns correct MIME for audio: %s → %s", (filename, expected) => {
     expect(getMimeType(filename)).toBe(expected);
   });
@@ -64,32 +64,32 @@ describe("getMimeType", () => {
   // ─── Code types ───────────────────────────────────────────────────────
 
   it.each([
-    ["app.ts", "text/typescript"],
-    ["app.tsx", "text/typescript-jsx"],
+    ["app.ts", "video/mp2t"],
+    ["app.tsx", "application/octet-stream"],
     ["app.js", "text/javascript"],
-    ["app.jsx", "text/javascript"],
+    ["app.jsx", "text/jsx"],
     ["data.json", "application/json"],
     ["module.wasm", "application/wasm"],
   ])("returns correct MIME for code: %s → %s", (filename, expected) => {
     expect(getMimeType(filename)).toBe(expected);
   });
 
-  // ─── Archive types (all fall back to octet-stream) ────────────────────
+  // ─── Archive types (standard mime types) ──────────────────────────────
 
   it.each([
-    ["archive.zip", "application/octet-stream"],
-    ["archive.tar", "application/octet-stream"],
-    ["archive.gz", "application/octet-stream"],
-    ["archive.7z", "application/octet-stream"],
-    ["archive.rar", "application/octet-stream"],
+    ["archive.zip", "application/zip"],
+    ["archive.tar", "application/x-tar"],
+    ["archive.gz", "application/gzip"],
+    ["archive.7z", "application/x-7z-compressed"],
+    ["archive.rar", "application/vnd.rar"],
   ])("returns octet-stream for archive: %s → %s", (filename, expected) => {
     expect(getMimeType(filename)).toBe(expected);
   });
 
   // ─── Unknown / fallback ───────────────────────────────────────────────
 
-  it("returns octet-stream for unknown extension", () => {
-    expect(getMimeType("file.xyz")).toBe("application/octet-stream");
+  it("returns correct mime for chemical format extension", () => {
+    expect(getMimeType("file.xyz")).toBe("chemical/x-xyz");
   });
 
   it("returns octet-stream for no extension", () => {
@@ -111,7 +111,7 @@ describe("getMimeType", () => {
   // ─── Double / complex extensions ──────────────────────────────────────
 
   it("handles double extensions by using the last part (.tar.gz → gz)", () => {
-    expect(getMimeType("archive.tar.gz")).toBe("application/octet-stream");
+    expect(getMimeType("archive.tar.gz")).toBe("application/gzip");
   });
 
   it("handles dotfiles", () => {

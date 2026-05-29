@@ -3,6 +3,29 @@ import "@testing-library/jest-dom";
 process.env.NEXT_PUBLIC_SUPABASE_URL = "http://localhost:54321";
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test-anon-key";
 
+// ── Blob.prototype.arrayBuffer Polyfill for JSDOM ─────────────────────────────
+if (typeof Blob !== "undefined" && !Blob.prototype.arrayBuffer) {
+  Blob.prototype.arrayBuffer = async function (this: Blob) {
+    return new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = reject;
+      reader.readAsArrayBuffer(this);
+    });
+  };
+}
+
+if (typeof Blob !== "undefined" && !Blob.prototype.text) {
+  Blob.prototype.text = async function (this: Blob) {
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsText(this);
+    });
+  };
+}
+
 // ── localStorage polyfill ────────────────────────────────────────────────────
 // jsdom provides localStorage, but in some Vitest configurations the global
 // object doesn't wire it up correctly, causing "localStorage.getItem is not a
@@ -75,4 +98,67 @@ process.on("unhandledRejection", (reason: unknown) => {
   }
   // Re-throw genuinely unexpected rejections so they still fail the suite.
   throw reason;
+});
+
+import { vi } from "vitest";
+import * as fs from "fs";
+import * as path from "path";
+
+vi.mock("next-intl", () => {
+  const enPath = path.resolve(__dirname, "src/i18n/messages/en.json");
+  let en: any = {};
+  try {
+    en = JSON.parse(fs.readFileSync(enPath, "utf8"));
+  } catch {
+    // Fallback if read fails
+  }
+
+  return {
+    useTranslations: (namespace?: string) => {
+      const nsMessages = namespace && en[namespace] ? en[namespace] : {};
+      const commonMessages = en.common || {};
+
+      return (key: string) => {
+        const parts = key.split(".");
+
+        // 1. Search in namespace messages
+        let current = nsMessages;
+        for (const part of parts) {
+          if (current && typeof current === "object") {
+            current = current[part];
+          } else {
+            current = undefined;
+            break;
+          }
+        }
+        if (typeof current === "string") return current;
+
+        // 2. Search in common messages
+        current = commonMessages;
+        for (const part of parts) {
+          if (current && typeof current === "object") {
+            current = current[part];
+          } else {
+            current = undefined;
+            break;
+          }
+        }
+        if (typeof current === "string") return current;
+
+        // 3. Fallback to root level keys if no namespace or not found in common
+        current = en;
+        for (const part of parts) {
+          if (current && typeof current === "object") {
+            current = current[part];
+          } else {
+            current = undefined;
+            break;
+          }
+        }
+        if (typeof current === "string") return current;
+
+        return key;
+      };
+    },
+  };
 });

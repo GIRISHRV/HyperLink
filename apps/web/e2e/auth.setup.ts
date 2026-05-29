@@ -1,4 +1,5 @@
 import { test as setup, expect } from "@playwright/test";
+import { ensureUserAndSetSessionInBrowser } from "./helpers/programmatic-auth";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -38,27 +39,19 @@ setup("authenticate sender", async ({ page, context, browserName }) => {
     }
   });
 
-  await page.goto("/auth", { waitUntil: "domcontentloaded" });
-
-  // Wait for the loading skeleton to disappear (auth check happens first)
-  await page.waitForSelector(".animate-pulse", { state: "detached", timeout: 15_000 }).catch(() => {
-    // If no skeleton found, that's fine - page might have loaded quickly
-  });
-
-  // Wait for the auth form to be ready; fallback through Login nav when landing shell appears.
+  await page.goto("/auth");
   const senderEmailInput = page.locator("#auth-email");
-  const senderFormVisible = await senderEmailInput.isVisible({ timeout: 5000 }).catch(() => false);
-  if (!senderFormVisible) {
-    const loginLink = page.getByRole("link", { name: /login/i }).first();
-    const loginVisible = await loginLink.isVisible({ timeout: 5000 }).catch(() => false);
-    if (loginVisible) {
-      await loginLink.click();
-    } else {
-      await page.goto("/auth", { waitUntil: "networkidle" });
-    }
-  }
-  await expect(senderEmailInput).toBeVisible({ timeout: 15_000 });
+  await senderEmailInput.waitFor({ state: "visible", timeout: 30_000 });
 
+  // Attempt programmatic auth if service role key is available (fast, reliable)
+  const progOk = await ensureUserAndSetSessionInBrowser(page, email, password).catch(() => false);
+  if (progOk) {
+    // Save the authenticated state
+    await page.context().storageState({ path: senderFile(browserName) });
+    return;
+  }
+
+  // Fallback: UI-driven flow
   // Fill in credentials
   await page.locator("#auth-email").fill(email);
   await page.locator("#auth-password").fill(password);
@@ -66,8 +59,21 @@ setup("authenticate sender", async ({ page, context, browserName }) => {
   // Submit the form
   await page.getByRole("button", { name: /sign in/i }).click();
 
-  // Wait for redirect to dashboard after successful login
-  await page.waitForURL("/dashboard", { timeout: 15_000 });
+  // If login fails (account missing), try to create the account (make setup idempotent)
+  const loginError = page.locator("text=Invalid email or password");
+  try {
+    await expect(loginError).toHaveCount(1);
+    // Switch to Create Account flow
+    await page.getByRole("button", { name: /new here\? create account/i }).click();
+    // Ensure password filled (some flows clear it)
+    await page.locator("#auth-password").fill(password);
+    await page.getByRole("button", { name: /Create Account/i }).click();
+  } catch {
+    // no visible login error — proceed
+  }
+
+  // Wait for redirect to dashboard after successful login/signup
+  await page.waitForURL("/dashboard", { timeout: 30_000 });
   await expect(page).toHaveURL("/dashboard");
 
   // Save the authenticated state
@@ -121,40 +127,33 @@ setup("authenticate receiver", async ({ page, context, browserName }) => {
     // ignore and use provided receiverEmail
   }
 
-  await page.goto("/auth", { waitUntil: "domcontentloaded" });
-
-  // Wait for the loading skeleton to disappear (auth check happens first)
-  await page.waitForSelector(".animate-pulse", { state: "detached", timeout: 15_000 }).catch(() => {
-    // If no skeleton found, that's fine - page might have loaded quickly
-  });
-
-  // Wait for the auth form to be ready; fallback through Login nav when landing shell appears.
+  await page.goto("/auth");
   const receiverEmailInput = page.locator("#auth-email");
-  const receiverFormVisible = await receiverEmailInput
-    .isVisible({ timeout: 5000 })
-    .catch(() => false);
-  if (!receiverFormVisible) {
-    const loginLink = page.getByRole("link", { name: /login/i }).first();
-    const loginVisible = await loginLink.isVisible({ timeout: 5000 }).catch(() => false);
-    if (loginVisible) {
-      await loginLink.click();
-    } else {
-      await page.goto("/auth", { waitUntil: "networkidle" });
-    }
-  }
-  await expect(receiverEmailInput).toBeVisible({ timeout: 15_000 });
+  await receiverEmailInput.waitFor({ state: "visible", timeout: 30_000 });
 
   // Fill in credentials
   await page.locator("#auth-email").fill(receiverEmail as string);
   await page.locator("#auth-password").fill(password);
 
+  // Attempt programmatic auth for receiver
+  const progOkR = await ensureUserAndSetSessionInBrowser(
+    page,
+    receiverEmail as string,
+    password
+  ).catch(() => false);
+  if (progOkR) {
+    await page.context().storageState({ path: receiverFile(browserName) });
+    return;
+  }
+
+  // Fallback: UI-driven flow
   // Try normal login
   await page.getByRole("button", { name: /sign in/i }).click();
 
   // If login fails (e.g. account doesn't exist yet), switch to Sign Up
   const errorMsg = page.locator("text=Invalid email or password");
   try {
-    await expect(errorMsg).toBeVisible({ timeout: 3000 });
+    await expect(errorMsg).toHaveCount(1);
     // Account might not exist, let's sign up
     await page.getByRole("button", { name: /new here\? create account/i }).click();
     await page.locator("#auth-password").fill(password); // re-fill just in case

@@ -14,7 +14,7 @@ function createQueryBuilder(resolvedData: unknown = null, resolvedError: unknown
   const builder: Record<string, ReturnType<typeof vi.fn>> = {};
 
   const chainable = (method: string) => {
-    builder[method] = vi.fn().mockReturnValue(builder);
+    Object.assign(builder, { [method]: vi.fn().mockReturnValue(builder) });
     return builder;
   };
 

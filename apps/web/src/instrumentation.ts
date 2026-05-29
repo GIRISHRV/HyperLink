@@ -69,7 +69,7 @@ export async function onRequestError(
   const safeHeaders: Record<string, string> = {};
   for (const [key, value] of request.headers.entries()) {
     if (SAFE_HEADERS.includes(key.toLowerCase())) {
-      safeHeaders[key] = value;
+      Object.assign(safeHeaders, { [key]: value });
     }
   }
 

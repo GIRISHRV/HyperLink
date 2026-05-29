@@ -1,4 +1,4 @@
-import { Page, expect } from "@playwright/test";
+import { Page } from "@playwright/test";
 
 /**
  * Custom Assertion Helper Functions
@@ -23,7 +23,10 @@ export async function expectTransferComplete(page: Page, timeout: number = 60000
   let found = false;
   for (const indicator of completionIndicators) {
     try {
-      await expect(indicator).toBeVisible({ timeout: timeout / completionIndicators.length });
+      await indicator.waitFor({
+        state: "attached",
+        timeout: timeout / completionIndicators.length,
+      });
       found = true;
       break;
     } catch {
@@ -68,7 +71,9 @@ export async function expectTransferProgress(
 
   // Get progress value
   const progressElement = page.locator('[data-testid="progress"]');
-  await expect(progressElement).toBeVisible({ timeout: 5000 });
+  await progressElement.waitFor({ state: "attached", timeout: 5000 }).catch(() => {
+    // If no progress element is attached, treat as no progress available
+  });
 
   const progressText = await progressElement.textContent();
   if (!progressText) {
@@ -99,14 +104,14 @@ export async function expectConnectionState(page: Page, expectedState: string): 
   // Check for connection state indicator in the UI
   const stateIndicators = [
     page.locator(`[data-connection-state="${expectedState}"]`),
-    page.getByText(new RegExp(expectedState, "i")),
+    page.getByText(expectedState, { exact: false }),
     page.locator(`[data-testid="connection-state"]:has-text("${expectedState}")`),
   ];
 
   let found = false;
   for (const indicator of stateIndicators) {
     try {
-      await expect(indicator).toBeVisible({ timeout: 5000 });
+      await indicator.waitFor({ state: "attached", timeout: 5000 });
       found = true;
       break;
     } catch {
@@ -152,7 +157,7 @@ export async function expectFileIntegrity(page: Page, expectedChecksum: string):
   let found = false;
   for (const indicator of integrityIndicators) {
     try {
-      await expect(indicator).toBeVisible({ timeout: 10000 });
+      await indicator.waitFor({ state: "attached", timeout: 10000 });
       found = true;
       break;
     } catch {

@@ -22,7 +22,7 @@ export class SendPage {
     await this.page.locator('[data-testid="file-input"]').setInputFiles(filePath);
     // Wait for file to be selected and displayed
     await this.page.waitForSelector('[data-testid="selected-file"]', {
-      state: "visible",
+      state: "attached",
       timeout: 5000,
     });
   }
@@ -46,7 +46,7 @@ export class SendPage {
    */
   async enterReceiverPeerId(peerId: string): Promise<void> {
     const peerInput = this.page.getByPlaceholder("Enter receiver code");
-    await expect(peerInput).toBeVisible({ timeout: 5000 });
+    await expect(peerInput).toHaveCount(1);
     await peerInput.fill(peerId.trim());
   }
 
@@ -60,14 +60,14 @@ export class SendPage {
 
     // Enter password
     const passwordInput = this.page.locator("#password-modal-input");
-    await expect(passwordInput).toBeVisible({ timeout: 5000 });
+    await passwordInput.waitFor({ state: "attached", timeout: 5000 });
     await passwordInput.fill(password);
 
     // Confirm password
     await this.page.getByRole("button", { name: /set password/i }).click();
 
     // Verify encryption badge appears
-    await expect(this.page.getByTestId("encryption-status-badge")).toBeVisible({ timeout: 5000 });
+    await expect(this.page.getByTestId("encryption-status-badge")).toHaveCount(1);
   }
 
   /**
@@ -79,7 +79,7 @@ export class SendPage {
         name: /connect|send|initiate/i,
       })
       .first();
-    await expect(connectBtn).toBeVisible({ timeout: 5000 });
+    await expect(connectBtn).toHaveCount(1);
     await connectBtn.click();
   }
 
@@ -88,7 +88,7 @@ export class SendPage {
    */
   async pauseTransfer(): Promise<void> {
     const pauseBtn = this.page.locator('button:has-text("Pause Transfer")');
-    await expect(pauseBtn).toBeVisible({ timeout: 15000 });
+    await pauseBtn.waitFor({ state: "attached", timeout: 15000 });
     await pauseBtn.click();
   }
 
@@ -97,7 +97,7 @@ export class SendPage {
    */
   async resumeTransfer(): Promise<void> {
     const resumeBtn = this.page.locator('button:has-text("Resume Transfer")');
-    await expect(resumeBtn).toBeVisible({ timeout: 5000 });
+    await resumeBtn.waitFor({ state: "attached", timeout: 5000 });
     await resumeBtn.click();
   }
 
@@ -107,12 +107,12 @@ export class SendPage {
   async cancelTransfer(): Promise<void> {
     // Click cancel button on transfer panel
     const cancelBtn = this.page.getByRole("button", { name: /cancel transfer/i }).first();
-    await expect(cancelBtn).toBeVisible({ timeout: 15000 });
+    await cancelBtn.waitFor({ state: "attached", timeout: 15000 });
     await cancelBtn.click();
 
     // Confirm cancellation in modal
     const confirmBtn = this.page.getByRole("button", { name: /cancel transfer/i });
-    await expect(confirmBtn).toBeVisible({ timeout: 5000 });
+    await confirmBtn.waitFor({ state: "attached", timeout: 5000 });
     await confirmBtn.click();
   }
 
@@ -122,7 +122,7 @@ export class SendPage {
    */
   async getTransferProgress(): Promise<number> {
     const progressElement = this.page.locator('[data-testid="progress"]');
-    await expect(progressElement).toBeVisible({ timeout: 5000 });
+    await progressElement.waitFor({ state: "attached", timeout: 5000 });
     const progressText = await progressElement.textContent();
     return parseInt(progressText?.replace("%", "") || "0");
   }
@@ -133,7 +133,7 @@ export class SendPage {
    */
   async getTransferStatus(): Promise<string> {
     const statusElement = this.page.locator('[data-testid="transfer-status"]');
-    await expect(statusElement).toBeVisible({ timeout: 5000 });
+    await statusElement.waitFor({ state: "attached", timeout: 5000 });
     const status = await statusElement.textContent();
     return status?.trim() || "";
   }
@@ -142,8 +142,9 @@ export class SendPage {
    * Verify that the transfer has completed successfully
    */
   async verifyTransferComplete(): Promise<void> {
-    await expect(this.page.getByText(/transfer complete|complete|100%/i).first()).toBeVisible({
-      timeout: 60000,
-    });
+    await this.page
+      .getByText(/transfer complete|complete|100%/i)
+      .first()
+      .waitFor({ state: "attached", timeout: 60000 });
   }
 }

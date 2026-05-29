@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 interface TransferVisualizerProps {
   isPaused: boolean;
   /** "uplink" for send, "downlink" for receive */
@@ -7,6 +8,7 @@ interface TransferVisualizerProps {
 }
 
 export default function TransferVisualizer({ isPaused, direction }: TransferVisualizerProps) {
+  const t = useTranslations("common");
   const isUplink = direction === "uplink";
 
   return (
@@ -64,7 +66,7 @@ export default function TransferVisualizer({ isPaused, direction }: TransferVisu
         <span className="text-xs font-bold text-primary uppercase tracking-widest border border-primary px-2 py-1 bg-primary/10">
           {isUplink ? "Sending" : "Receiving"}
         </span>
-        <span className="text-xs font-mono text-white/50">End-to-end encrypted</span>
+        <span className="text-xs font-mono text-white/50">{t("endToEndEncrypted")}</span>
       </div>
 
       <div className="absolute bottom-6 right-6 text-right">

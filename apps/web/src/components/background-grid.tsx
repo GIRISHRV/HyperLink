@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useTranslations } from "next-intl";
 
 export default function BackgroundGrid() {
+  const t = useTranslations("common");
   const gridRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -60,7 +62,7 @@ export default function BackgroundGrid() {
           transform: `translate(calc(var(--mouse-x, 0) * 15px), calc(var(--mouse-y, 0) * 15px))`,
         }}
       >
-        SYS_01
+        {t("sys01")}
       </div>
       <div
         className="absolute top-[25%] right-[8%] text-white/20 font-mono text-xs transition-transform duration-100 ease-out"
@@ -68,7 +70,7 @@ export default function BackgroundGrid() {
           transform: `translate(calc(var(--mouse-x, 0) * -20px), calc(var(--mouse-y, 0) * 10px))`,
         }}
       >
-        PROTOCOL_v2
+        {t("protocolV2")}
       </div>
       <div
         className="absolute bottom-[20%] left-[25%] text-white/15 font-mono text-xs transition-transform duration-100 ease-out hidden md:block"
@@ -76,7 +78,7 @@ export default function BackgroundGrid() {
           transform: `translate(calc(var(--mouse-x, 0) * 10px), calc(var(--mouse-y, 0) * -15px))`,
         }}
       >
-        AES_256
+        {t("aes256")}
       </div>
       <div
         className="absolute bottom-[25%] right-[20%] text-white/15 font-mono text-xs transition-transform duration-100 ease-out"
@@ -84,7 +86,7 @@ export default function BackgroundGrid() {
           transform: `translate(calc(var(--mouse-x, 0) * -15px), calc(var(--mouse-y, 0) * -25px))`,
         }}
       >
-        PEER_MESH
+        {t("peerMesh")}
       </div>
 
       {/* Minimal floating geometric shapes */}

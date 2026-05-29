@@ -49,9 +49,9 @@ UPSTASH_REDIS_REST_URL=https://your-redis.upstash.io
 UPSTASH_REDIS_REST_TOKEN=your-redis-token
 
 # Optional TURN Server
-NEXT_PUBLIC_TURN_URL=turn:your-turn-server.com:3478
-NEXT_PUBLIC_TURN_USERNAME=your-turn-username
-NEXT_PUBLIC_TURN_CREDENTIAL=your-turn-credential
+TURN_URL=turn:your-turn-server.com:3478
+TURN_USERNAME=your-turn-username
+TURN_CREDENTIAL=your-turn-credential
 ```
 
 ### **Deployment Steps**

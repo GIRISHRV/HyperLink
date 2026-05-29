@@ -29,7 +29,7 @@ export function DataMovedCard({ userId }: { userId: string }) {
 
       <div className="relative z-10 flex flex-col gap-1">
         <h3 className="text-muted text-xs font-mono uppercase tracking-widest mb-1 flex items-center gap-2">
-          <span className="material-symbols-outlined text-sm">database</span>
+          <span className="material-symbols-outlined text-sm">{"database"}</span>
           Total Data Moved
         </h3>
         <div className="flex items-baseline gap-2">
@@ -39,14 +39,14 @@ export function DataMovedCard({ userId }: { userId: string }) {
           <span className="text-xl font-bold text-primary">{unit}</span>
         </div>
         <div className="mt-2 text-xs font-mono text-gray-500 flex items-center gap-2">
-          <span className="material-symbols-outlined text-xs">scuba_diving</span>
+          <span className="material-symbols-outlined text-xs">{"scuba_diving"}</span>
           Across {totalTransfers} successful transfers
         </div>
       </div>
 
       {/* Decorative Corner */}
       <div className="absolute top-4 right-4 opacity-20 group-hover:opacity-40 transition-opacity">
-        <span className="material-symbols-outlined text-4xl text-primary">analytics</span>
+        <span className="material-symbols-outlined text-4xl text-primary">{"analytics"}</span>
       </div>
     </div>
   );

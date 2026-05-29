@@ -33,36 +33,42 @@ export class MockDataConnection {
     getStats: vi.fn().mockResolvedValue(new Map()),
   };
 
-  private _events: Record<string, ((...args: unknown[]) => void)[]> = {};
-  private _onceEvents: Record<string, ((...args: unknown[]) => void)[]> = {};
+  private _events: Map<string, ((...args: unknown[]) => void)[]> = new Map();
+  private _onceEvents: Map<string, ((...args: unknown[]) => void)[]> = new Map();
 
   on(event: string, callback: (...args: unknown[]) => void) {
-    if (!this._events[event]) this._events[event] = [];
-    this._events[event].push(callback);
+    if (!this._events.has(event)) this._events.set(event, []);
+    this._events.get(event)!.push(callback);
     return this;
   }
 
   once(event: string, callback: (...args: unknown[]) => void) {
-    if (!this._onceEvents[event]) this._onceEvents[event] = [];
-    this._onceEvents[event].push(callback);
+    if (!this._onceEvents.has(event)) this._onceEvents.set(event, []);
+    this._onceEvents.get(event)!.push(callback);
     return this;
   }
 
   off(event: string, callback?: (...args: unknown[]) => void) {
     if (callback) {
-      this._events[event] = (this._events[event] || []).filter((cb) => cb !== callback);
-      this._onceEvents[event] = (this._onceEvents[event] || []).filter((cb) => cb !== callback);
+      this._events.set(
+        event,
+        (this._events.get(event) || []).filter((cb) => cb !== callback)
+      );
+      this._onceEvents.set(
+        event,
+        (this._onceEvents.get(event) || []).filter((cb) => cb !== callback)
+      );
     } else {
-      delete this._events[event];
-      delete this._onceEvents[event];
+      this._events.delete(event);
+      this._onceEvents.delete(event);
     }
     return this;
   }
 
   emit(event: string, ...args: unknown[]) {
-    (this._events[event] || []).forEach((cb) => cb(...args));
-    (this._onceEvents[event] || []).forEach((cb) => cb(...args));
-    delete this._onceEvents[event];
+    (this._events.get(event) || []).forEach((cb) => cb(...args));
+    (this._onceEvents.get(event) || []).forEach((cb) => cb(...args));
+    this._onceEvents.delete(event);
   }
 
   send: any = vi.fn();
@@ -83,7 +89,7 @@ export class MockPeer {
   connections = {};
   disconnected = false;
   destroyed = false;
-  private _events: Record<string, ((...args: unknown[]) => void)[]> = {};
+  private _events: Map<string, ((...args: unknown[]) => void)[]> = new Map();
 
   constructor(id?: string | object, options?: object) {
     if (typeof id === "object") {
@@ -103,22 +109,25 @@ export class MockPeer {
   }
 
   on(event: string, callback: (...args: unknown[]) => void) {
-    if (!this._events[event]) this._events[event] = [];
-    this._events[event].push(callback);
+    if (!this._events.has(event)) this._events.set(event, []);
+    this._events.get(event)!.push(callback);
     return this;
   }
 
   off(event: string, callback?: (...args: unknown[]) => void) {
     if (callback) {
-      this._events[event] = (this._events[event] || []).filter((cb) => cb !== callback);
+      this._events.set(
+        event,
+        (this._events.get(event) || []).filter((cb) => cb !== callback)
+      );
     } else {
-      delete this._events[event];
+      this._events.delete(event);
     }
     return this;
   }
 
   emit(event: string, ...args: unknown[]) {
-    (this._events[event] || []).forEach((cb) => cb(...args));
+    (this._events.get(event) || []).forEach((cb) => cb(...args));
   }
 
   connect(_id: string, _options?: unknown) {

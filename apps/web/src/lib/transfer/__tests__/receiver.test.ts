@@ -22,20 +22,10 @@ vi.mock("@repo/utils", () => ({
 }));
 
 vi.mock("@/lib/utils/crypto", () => ({
-  deriveKey: vi.fn(async () => ({ type: "secret" }) as unknown as CryptoKey),
+  deriveKey: vi.fn(async () => new Uint8Array(32)), // libsodium: returns raw 32-byte key
+  decryptChunk: vi.fn(async (data: ArrayBuffer) => data), // passthrough for tests
   base64ToArrayBuffer: vi.fn((_b64: string) => new Uint8Array(16)),
-}));
-
-vi.mock("@/lib/utils/encryption-worker-client", () => ({
-  encryptionWorkerClient: {
-    decrypt: vi.fn(async (data: ArrayBuffer) => data), // passthrough
-    encrypt: vi.fn(async (data: ArrayBuffer) => data),
-    deriveKey: vi.fn(async (_password: string, salt: ArrayBuffer) => ({
-      key: { type: "secret" } as unknown as CryptoKey,
-      salt,
-    })),
-    terminate: vi.fn(),
-  },
+  arrayBufferToBase64: vi.fn(() => "bW9ja19zYWx0"),
 }));
 
 const mockAddChunk = vi.fn(async (..._args: unknown[]) => {});
@@ -46,7 +36,7 @@ const mockClearTransfer = vi.fn(async (..._args: unknown[]) => {});
 const mockAddFile = vi.fn(async (..._args: unknown[]) => {});
 const mockGetLastReceivedChunkIndex = vi.fn(async (..._args: unknown[]) => -1);
 
-vi.mock("@/lib/storage/idb-manager", () => ({
+vi.mock("@/lib/storage/db", () => ({
   addChunk: (...args: unknown[]) => mockAddChunk(...args),
   assembleFileFromCursor: (...args: unknown[]) => mockAssembleFileFromCursor(...args),
   clearTransfer: (...args: unknown[]) => mockClearTransfer(...args),
@@ -107,18 +97,9 @@ describe("FileReceiver", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
 
-    // Reset encryptionWorkerClient mocks to default behavior
-    const { encryptionWorkerClient } = await import("@/lib/utils/encryption-worker-client");
-    (encryptionWorkerClient.decrypt as ReturnType<typeof vi.fn>).mockResolvedValue(
-      new ArrayBuffer(65536)
-    );
-    (encryptionWorkerClient.encrypt as ReturnType<typeof vi.fn>).mockResolvedValue(
-      new ArrayBuffer(65536)
-    );
-    (encryptionWorkerClient.deriveKey as ReturnType<typeof vi.fn>).mockResolvedValue({
-      key: { type: "secret" } as unknown as CryptoKey,
-      salt: new Uint8Array(16),
-    });
+    // Reset decryptChunk mock to default passthrough
+    const { decryptChunk } = await import("@/lib/utils/crypto");
+    (decryptChunk as ReturnType<typeof vi.fn>).mockResolvedValue(new ArrayBuffer(65536));
 
     receiver = new FileReceiver();
     conn = createMockConnection();
@@ -190,10 +171,8 @@ describe("FileReceiver", () => {
     });
 
     it("throws if key derivation fails", async () => {
-      const { encryptionWorkerClient } = await import("@/lib/utils/encryption-worker-client");
-      (encryptionWorkerClient.deriveKey as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-        new Error("KDF failure")
-      );
+      const { deriveKey } = await import("@/lib/utils/crypto");
+      (deriveKey as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("KDF failure"));
 
       const offer = createOfferMessage({ isEncrypted: true, salt: "bW9ja19zYWx0" });
       await receiver.handleOffer(offer);
@@ -257,6 +236,17 @@ describe("FileReceiver", () => {
       await receiver.handleChunk(createChunkMessage(0));
       await receiver.handleChunk(createChunkMessage(1));
 
+      // Simulate sender sending transfer-complete (commit) to finalize
+      receiver.handleControlMessage({
+        type: "transfer-complete",
+        transferId: "test-transfer-1",
+        payload: null,
+        timestamp: Date.now(),
+      });
+
+      // Flush microtasks to allow commitFinalize to complete
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
       expect(mockAssembleFileFromCursor).toHaveBeenCalled();
       expect(completeCb).toHaveBeenCalledWith(expect.any(Blob), "document.pdf");
       expect(mockClearTransfer).toHaveBeenCalled();
@@ -273,20 +263,20 @@ describe("FileReceiver", () => {
   // ─── Decryption flow ──────────────────────────────────────────────────
 
   describe("encrypted chunk handling", () => {
-    it("calls decrypt for encrypted chunks", async () => {
-      const { encryptionWorkerClient } = await import("@/lib/utils/encryption-worker-client");
+    it("calls decryptChunk for encrypted chunks", async () => {
+      const { decryptChunk } = await import("@/lib/utils/crypto");
 
       const offer = createOfferMessage({ isEncrypted: true, salt: "bW9ja19zYWx0" });
       await receiver.handleOffer(offer);
       await receiver.processPassword("pass");
 
       await receiver.handleChunk(createChunkMessage(0));
-      expect(encryptionWorkerClient.decrypt).toHaveBeenCalled();
+      expect(decryptChunk).toHaveBeenCalled();
     });
 
     it("cancels on decryption failure (wrong password)", async () => {
-      const { encryptionWorkerClient } = await import("@/lib/utils/encryption-worker-client");
-      (encryptionWorkerClient.decrypt as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      const { decryptChunk } = await import("@/lib/utils/crypto");
+      (decryptChunk as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
         new Error("Decryption failed")
       );
 
@@ -543,8 +533,53 @@ describe("FileReceiver", () => {
       await receiver.handleChunk(createChunkMessage(0));
       await receiver.handleChunk(createChunkMessage(2));
 
+      // Simulate sender sending transfer-complete (commit) to finalize
+      receiver.handleControlMessage({
+        type: "transfer-complete",
+        transferId: "test-transfer-1",
+        payload: null,
+        timestamp: Date.now(),
+      });
+
+      // Flush microtasks to allow commitFinalize to complete
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
       expect(mockAddChunk).toHaveBeenCalledTimes(3);
       expect(completeCb).toHaveBeenCalledWith(expect.any(Blob), "document.pdf");
+    });
+
+    it("finalizes only once when last chunk and transfer-complete overlap", async () => {
+      const offer = createOfferMessage({ totalChunks: 1, fileSize: 65536 });
+      await receiver.handleOffer(offer);
+
+      let resolveAssembly: ((value: Blob) => void) | undefined;
+      const assemblyPromise = new Promise<Blob>((resolve) => {
+        resolveAssembly = resolve;
+      });
+      mockAssembleFileFromCursor.mockReturnValue(assemblyPromise);
+
+      const completeCb = vi.fn();
+      receiver.onComplete(completeCb);
+
+      const chunkPromise = receiver.handleChunk(createChunkMessage(0));
+
+      const handled = receiver.handleControlMessage({
+        type: "transfer-complete",
+        transferId: "test-transfer-1",
+        payload: null,
+        timestamp: Date.now(),
+      });
+
+      expect(handled).toBe(true);
+      expect(mockAssembleFileFromCursor).toHaveBeenCalledTimes(1);
+
+      resolveAssembly?.(new Blob(["assembled-file"]));
+      await chunkPromise;
+
+      // Flush microtasks to allow commitFinalize to complete
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(completeCb).toHaveBeenCalledTimes(1);
     });
   });
 });

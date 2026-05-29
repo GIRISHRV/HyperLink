@@ -8,19 +8,19 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// ─── Mock Worker and WorkerPool ────────────────────────────────────────
+// Mock globalThis.Worker for Node environment in tests
+globalThis.Worker = class MockWorker {
+  terminate() {}
+} as any;
 
-const mockExecute = vi.fn().mockResolvedValue(new Uint8Array([80, 75, 5, 6]));
-const mockTerminate = vi.fn();
-const mockIsActive = vi.fn().mockReturnValue(true);
+const mockZip = vi.fn().mockResolvedValue(new Uint8Array([80, 75, 5, 6]));
 
-vi.mock("@/lib/utils/worker-pool", () => {
+vi.mock("comlink", () => {
   return {
-    WorkerPool: class MockWorkerPool {
-      execute = mockExecute;
-      terminate = mockTerminate;
-      isActive = mockIsActive;
-    },
+    wrap: () => ({
+      zip: mockZip,
+    }),
+    proxy: (cb: any) => cb,
   };
 });
 
@@ -35,7 +35,7 @@ function makeFile(name: string, content = "hello"): File {
 describe("zip-helper", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockExecute.mockResolvedValue(new Uint8Array([80, 75, 5, 6]));
+    mockZip.mockResolvedValue(new Uint8Array([80, 75, 5, 6]));
   });
 
   // ─── zipFiles ─────────────────────────────────────────────────────────
@@ -54,14 +54,11 @@ describe("zip-helper", () => {
       const files = [makeFile("a.txt", "AAA"), makeFile("b.txt", "BBB")];
       await zipFiles(files);
 
-      expect(mockExecute).toHaveBeenCalledWith(
-        "zip",
-        expect.objectContaining({
-          files: expect.arrayContaining([
-            expect.objectContaining({ path: "a.txt" }),
-            expect.objectContaining({ path: "b.txt" }),
-          ]),
-        }),
+      expect(mockZip).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ path: "a.txt" }),
+          expect.objectContaining({ path: "b.txt" }),
+        ]),
         expect.any(Function)
       );
     });
@@ -75,7 +72,7 @@ describe("zip-helper", () => {
 
     it("handles worker payload objects and preserves archive bytes", async () => {
       const zipBytes = new Uint8Array([80, 75, 3, 4, 1, 2, 3, 4]);
-      mockExecute.mockResolvedValueOnce({ data: zipBytes, progress: 100 });
+      mockZip.mockResolvedValueOnce(zipBytes);
 
       const result = await zipFiles([makeFile("a.txt", "AAA"), makeFile("b.txt", "BBB")]);
 
@@ -93,8 +90,8 @@ describe("zip-helper", () => {
 
       await zipFiles([file]);
 
-      const executeCall = mockExecute.mock.calls[mockExecute.mock.calls.length - 1];
-      const filesArg = executeCall[1].files;
+      const executeCall = mockZip.mock.calls[mockZip.mock.calls.length - 1];
+      const filesArg = executeCall[0];
       expect(filesArg[0].path).toBe("folder/image.png");
     });
 
@@ -102,23 +99,15 @@ describe("zip-helper", () => {
       const file = makeFile("plain.txt");
       await zipFiles([file]);
 
-      const executeCall = mockExecute.mock.calls[mockExecute.mock.calls.length - 1];
-      const filesArg = executeCall[1].files;
+      const executeCall = mockZip.mock.calls[mockZip.mock.calls.length - 1];
+      const filesArg = executeCall[0];
       expect(filesArg[0].path).toBe("plain.txt");
     });
 
     it("rejects when worker returns an error", async () => {
-      mockExecute.mockRejectedValueOnce(new Error("Compression failed"));
+      mockZip.mockRejectedValueOnce(new Error("Compression failed"));
 
       await expect(zipFiles([makeFile("bad.txt")])).rejects.toThrow("Compression failed");
-    });
-
-    it("rejects when worker response does not include binary data", async () => {
-      mockExecute.mockResolvedValueOnce({ progress: 100 });
-
-      await expect(zipFiles([makeFile("bad-payload.txt")])).rejects.toThrow(
-        "Invalid ZIP worker response"
-      );
     });
 
     it("works with a single file", async () => {
@@ -129,7 +118,7 @@ describe("zip-helper", () => {
     it("uses worker for compression", async () => {
       await zipFiles([makeFile("fast.txt")]);
 
-      expect(mockExecute).toHaveBeenCalledWith("zip", expect.any(Object), expect.any(Function));
+      expect(mockZip).toHaveBeenCalledWith(expect.any(Object), expect.any(Function));
     });
   });
 

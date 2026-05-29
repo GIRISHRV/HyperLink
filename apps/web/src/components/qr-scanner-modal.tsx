@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import { useTranslations } from "next-intl";
 import { Html5Qrcode } from "html5-qrcode";
-import { useModalAccessibility } from "@/lib/hooks/use-modal-accessibility";
+import { Modal } from "@/components/ui/modal";
 import { logger } from "@repo/utils";
 
 interface QRScannerModalProps {
@@ -12,11 +13,11 @@ interface QRScannerModalProps {
 }
 
 export default function QRScannerModal({ isOpen, onScan, onClose }: QRScannerModalProps) {
+  const t = useTranslations("common");
   const [error, setError] = useState<string>("");
   const [isScanning, setIsScanning] = useState(false);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const hasScannedRef = useRef(false);
-  const { modalRef, handleKeyDown } = useModalAccessibility(isOpen, onClose);
 
   const cleanup = useCallback(async () => {
     if (scannerRef.current) {
@@ -88,76 +89,68 @@ export default function QRScannerModal({ isOpen, onScan, onClose }: QRScannerMod
   if (!isOpen) return null;
 
   return (
-    <div
-      ref={modalRef}
-      onKeyDown={handleKeyDown}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Scan QR Code"
-      className="fixed inset-0 bg-black/90 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-      onClick={onClose}
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      showCloseButton={false}
+      ariaLabel="Scan QR Code"
+      backdropAriaLabel="Close QR scanner dialog"
+      containerClassName="fixed inset-0 z-50 flex items-center justify-center p-4"
+      backdropClassName="absolute inset-0 bg-black/90 backdrop-blur-sm"
+      contentClassName="bg-surface border border-subtle-bauhaus max-w-md w-full p-8 relative z-10"
     >
-      <div
-        className="bg-surface border border-subtle-bauhaus max-w-md w-full p-8 relative"
-        onClick={(e) => e.stopPropagation()}
+      {/* Close button */}
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Close QR scanner panel"
+        className="absolute top-4 right-4 text-white/50 hover:text-white transition-colors z-10"
       >
-        {/* Close button */}
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 text-white/50 hover:text-white transition-colors z-10"
-        >
-          <span className="material-symbols-outlined text-2xl">close</span>
-        </button>
+        <span className="material-symbols-outlined text-2xl">{"close"}</span>
+      </button>
 
-        {/* Header */}
-        <div className="text-center mb-6">
-          <h2 className="text-2xl font-black uppercase tracking-tighter text-white mb-2">
-            Scan <span className="text-primary">QR Code</span>
-          </h2>
-          <p className="text-muted text-sm font-mono">
-            Point your camera at the receiver&apos;s QR code
-          </p>
-        </div>
-
-        {/* Scanner Container */}
-        <div className="relative">
-          <div
-            id="qr-reader"
-            className="w-full overflow-hidden rounded border-2 border-primary/50"
-          />
-
-          {/* Scanning Overlay */}
-          {isScanning && !error && (
-            <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-              <div className="w-64 h-64 border-2 border-primary animate-pulse" />
-            </div>
-          )}
-        </div>
-
-        {/* Error Message */}
-        {error && (
-          <div className="mt-4 bg-red-500/10 border border-red-500/30 p-4">
-            <p className="text-red-400 text-sm">{error}</p>
-          </div>
-        )}
-
-        {/* Instructions */}
-        {isScanning && !error && (
-          <div className="mt-4 bg-surface-inset border border-subtle-bauhaus p-4">
-            <p className="text-muted text-xs font-mono text-center">
-              Position the QR code within the frame
-            </p>
-          </div>
-        )}
-
-        {/* Cancel Button */}
-        <button
-          onClick={onClose}
-          className="w-full mt-6 h-12 bg-transparent border border-white/20 hover:border-white hover:bg-white/5 text-white font-bold uppercase tracking-wider transition-all"
-        >
-          Cancel
-        </button>
+      {/* Header */}
+      <div className="text-center mb-6">
+        <h2 className="text-2xl font-black uppercase tracking-tighter text-white mb-2">
+          {t("scanWord")} <span className="text-primary">{t("qrCode")}</span>
+        </h2>
+        <p className="text-muted text-sm font-mono">{t("pointCameraAtReceiver")}&apos;s QR code</p>
       </div>
-    </div>
+
+      {/* Scanner Container */}
+      <div className="relative">
+        <div id="qr-reader" className="w-full overflow-hidden rounded border-2 border-primary/50" />
+
+        {/* Scanning Overlay */}
+        {isScanning && !error && (
+          <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+            <div className="w-64 h-64 border-2 border-primary animate-pulse" />
+          </div>
+        )}
+      </div>
+
+      {/* Error Message */}
+      {error && (
+        <div className="mt-4 bg-red-500/10 border border-red-500/30 p-4">
+          <p className="text-red-400 text-sm">{error}</p>
+        </div>
+      )}
+
+      {/* Instructions */}
+      {isScanning && !error && (
+        <div className="mt-4 bg-surface-inset border border-subtle-bauhaus p-4">
+          <p className="text-muted text-xs font-mono text-center">{t("positionQrCode")}</p>
+        </div>
+      )}
+
+      {/* Cancel Button */}
+      <button
+        type="button"
+        onClick={onClose}
+        className="w-full mt-6 h-12 bg-transparent border border-white/20 hover:border-white hover:bg-white/5 text-white font-bold uppercase tracking-wider transition-all"
+      >
+        {t("cancel")}
+      </button>
+    </Modal>
   );
 }

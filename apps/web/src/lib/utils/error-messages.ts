@@ -28,11 +28,17 @@ export function getErrorInfo(code: ErrorCode): ErrorInfo {
 
   const codeStr = code.toLowerCase();
 
-  if (codeStr.includes("ice") || codeStr.includes("webrtc") || codeStr.includes("peer")) {
+  if (
+    codeStr.includes("ice") ||
+    codeStr.includes("webrtc") ||
+    codeStr.includes("peer") ||
+    codeStr.includes("closed") ||
+    codeStr.includes("close")
+  ) {
     info.title = "Connection Failed";
-    info.message = "Failed to establish a direct peer-to-peer connection.";
+    info.message = "Failed to establish or maintain a direct connection.";
     info.suggestion =
-      "This is typically caused by strict corporate firewalls or VPNs blocking WebRTC traffic.";
+      "Ensure both devices stay online, have this page open, and are not blocked by firewalls or VPNs.";
   } else if (codeStr.includes("timeout")) {
     info.title = "Connection Timeout";
     info.message = "The other peer did not respond in time.";
@@ -43,9 +49,9 @@ export function getErrorInfo(code: ErrorCode): ErrorInfo {
     info.suggestion = "Check your WiFi or cellular network and try connecting again.";
   } else if (codeStr.includes("not-found")) {
     info.severity = "warning";
-    info.title = "Peer Not Found";
-    info.message = "The requested peer is not currently connected to the signaling server.";
-    info.suggestion = "Double check the Peer ID and ensure the other device is online.";
+    info.title = "Receiver Not Found";
+    info.message = "That receiver code is not currently connected.";
+    info.suggestion = "Double-check the receiver code and ensure the other device is online.";
   }
 
   return info;

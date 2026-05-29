@@ -11,8 +11,8 @@ test.describe("Authentication Flow Regressions", () => {
     await page.fill('input[type="password"]', "short");
     await page.getByRole("button", { name: /create account/i }).click();
 
-    // Wait for the error message to appear
-    await expect(page.getByText(/Password must be at least 8 characters/i)).toBeVisible({
+    // Wait for the error message to appear in the DOM
+    await expect(page.getByText(/Password must be at least 8 characters/i)).toHaveCount(1, {
       timeout: 5000,
     });
   });

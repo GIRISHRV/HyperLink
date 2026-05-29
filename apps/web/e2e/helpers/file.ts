@@ -29,11 +29,11 @@ export async function generateTestFile(sizeBytes: number, pattern?: string): Pro
     // Fill with random data
     buffer = Buffer.alloc(sizeBytes);
     for (let i = 0; i < sizeBytes; i++) {
-      buffer[i] = Math.floor(Math.random() * 256);
+      buffer.writeUInt8(Math.floor(Math.random() * 256), i);
     }
   }
 
-  await writeFile(filePath, buffer);
+  await writeFile(filePath, buffer as any);
   return filePath;
 }
 
@@ -66,7 +66,7 @@ export async function verifyFileIntegrity(
 export async function calculateChecksum(filePath: string): Promise<string> {
   const fileBuffer = await readFile(filePath);
   const hash = createHash("sha256");
-  hash.update(fileBuffer);
+  hash.update(fileBuffer as any);
   return hash.digest("hex");
 }
 

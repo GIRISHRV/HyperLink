@@ -24,33 +24,14 @@ vi.mock("@repo/utils", () => ({
 
 vi.mock("@/lib/utils/crypto", () => ({
   generateSalt: vi.fn(() => new Uint8Array(16)),
-  deriveKey: vi.fn(
-    async () => ({ type: "secret", algorithm: { name: "AES-GCM" } }) as unknown as CryptoKey
-  ),
+  deriveKey: vi.fn(async () => new Uint8Array(32)), // libsodium: returns raw 32-byte key
   encryptChunk: vi.fn(async (data: ArrayBuffer) => {
-    // Return data with 28 bytes overhead (12 IV + 16 tag)
-    const result = new Uint8Array(data.byteLength + 28);
+    // Return data with 40 bytes overhead (24 nonce + 16 auth tag)
+    const result = new Uint8Array(data.byteLength + 40);
     result.set(new Uint8Array(data), 0);
     return result.buffer;
   }),
   arrayBufferToBase64: vi.fn(() => "bW9ja19zYWx0"),
-}));
-
-vi.mock("@/lib/utils/encryption-worker-client", () => ({
-  encryptionWorkerClient: {
-    decrypt: vi.fn(async (data: ArrayBuffer) => data),
-    encrypt: vi.fn(async (data: ArrayBuffer) => {
-      // Return data with 28 bytes overhead (12 IV + 16 tag)
-      const result = new Uint8Array(data.byteLength + 28);
-      result.set(new Uint8Array(data), 0);
-      return result.buffer;
-    }),
-    deriveKey: vi.fn(async (_password: string, salt: ArrayBuffer) => ({
-      key: { type: "secret", algorithm: { name: "AES-GCM" } } as unknown as CryptoKey,
-      salt,
-    })),
-    terminate: vi.fn(),
-  },
 }));
 
 vi.mock("@/lib/utils/peer-message-validator", () => ({
@@ -302,10 +283,26 @@ describe("FileSender", () => {
         timestamp: Date.now(),
       });
 
+      // Simulate receiver durably persisting chunk and sending transfer-ready
+      conn._emit("data", {
+        type: "transfer-ready",
+        transferId: "mock-transfer-id",
+        payload: { lastPersistedChunk: 0 },
+        timestamp: Date.now(),
+      });
+
+      // Simulate receiver finishing assembly and sending transfer-complete
+      conn._emit("data", {
+        type: "transfer-complete",
+        transferId: "mock-transfer-id",
+        payload: {},
+        timestamp: Date.now(),
+      });
+
       await transferPromise;
 
       expect(sender.getStatus()).toBe("complete");
-      // chunk + transfer-complete messages were sent
+      // chunk + transfer-commit + transfer-complete messages were sent
       expect(conn.send).toHaveBeenCalled();
     });
 

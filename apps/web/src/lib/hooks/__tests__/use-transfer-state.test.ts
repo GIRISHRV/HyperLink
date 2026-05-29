@@ -6,11 +6,18 @@
  * Validates: initial state, all valid transitions, invalid transition guards,
  * progress computation, convenience flags.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useTransferState } from "../use-transfer-state";
 
 describe("useTransferState", () => {
+  beforeEach(() => {
+    const { result } = renderHook(() => useTransferState());
+    act(() => {
+      result.current.dispatch({ type: "RESET" });
+    });
+  });
+
   // ─── Initial state ────────────────────────────────────────────────────
 
   it("starts in idle state", () => {
@@ -134,9 +141,7 @@ describe("useTransferState", () => {
     const { result } = renderHook(() => useTransferState());
 
     act(() => result.current.dispatch({ type: "START_TRANSFER", totalBytes: 1000 }));
-    act(() =>
-      result.current.dispatch({ type: "PROGRESS", bytesTransferred: 500 })
-    );
+    act(() => result.current.dispatch({ type: "PROGRESS", bytesTransferred: 500 }));
     act(() => result.current.dispatch({ type: "COMPLETE" }));
 
     // Now reset
@@ -174,9 +179,7 @@ describe("useTransferState", () => {
 
     it("PROGRESS when idle is a no-op", () => {
       const { result } = renderHook(() => useTransferState());
-      act(() =>
-        result.current.dispatch({ type: "PROGRESS", bytesTransferred: 100 })
-      );
+      act(() => result.current.dispatch({ type: "PROGRESS", bytesTransferred: 100 }));
       expect(result.current.state.bytesTransferred).toBe(0);
     });
 
@@ -184,9 +187,7 @@ describe("useTransferState", () => {
       const { result } = renderHook(() => useTransferState());
       act(() => result.current.dispatch({ type: "START_TRANSFER", totalBytes: 100 }));
       act(() => result.current.dispatch({ type: "COMPLETE" }));
-      act(() =>
-        result.current.dispatch({ type: "PROGRESS", bytesTransferred: 999 })
-      );
+      act(() => result.current.dispatch({ type: "PROGRESS", bytesTransferred: 999 }));
       expect(result.current.state.bytesTransferred).toBe(100); // set by COMPLETE
     });
   });
@@ -205,15 +206,11 @@ describe("useTransferState", () => {
       act(() => result.current.dispatch({ type: "START_TRANSFER", totalBytes: 100 }));
 
       // Normal progress
-      act(() =>
-        result.current.dispatch({ type: "PROGRESS", bytesTransferred: 50 })
-      );
+      act(() => result.current.dispatch({ type: "PROGRESS", bytesTransferred: 50 }));
       expect(result.current.progress).toBe(50);
 
       // Over 100% (shouldn't happen but clamp protects)
-      act(() =>
-        result.current.dispatch({ type: "PROGRESS", bytesTransferred: 200 })
-      );
+      act(() => result.current.dispatch({ type: "PROGRESS", bytesTransferred: 200 }));
       expect(result.current.progress).toBe(100);
     });
 
@@ -223,9 +220,7 @@ describe("useTransferState", () => {
       act(() => result.current.dispatch({ type: "PAUSE", pausedBy: "local" }));
 
       // Progress updates should still be accepted when paused
-      act(() =>
-        result.current.dispatch({ type: "PROGRESS", bytesTransferred: 500 })
-      );
+      act(() => result.current.dispatch({ type: "PROGRESS", bytesTransferred: 500 }));
       expect(result.current.state.bytesTransferred).toBe(500);
     });
   });

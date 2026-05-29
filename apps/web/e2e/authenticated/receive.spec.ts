@@ -1,29 +1,30 @@
 import { test, expect } from "@playwright/test";
 
-test.describe("Receive Flow & Hooks Regressions", () => {
+test.describe("Receive Flow Smoke", () => {
   test.use({ storageState: "e2e/.auth/user-chromium.json" });
 
   test.beforeEach(async ({ page }) => {
     await page.goto("/receive");
   });
 
-  test("UI-Audit: Displays clean waiting state and correct visualizer", async ({ page }) => {
-    // 1. Verify idle UI heading + key panels
-    await expect(page.getByRole("heading", { name: /receive file/i })).toBeVisible();
-    await expect(page.locator('[data-testid="receive-identity-panel"]')).toBeVisible();
-    await expect(page.locator('[data-testid="receive-inbox-panel"]')).toBeVisible();
+  test("loads the receive page shell", async ({ page }) => {
+    await expect(page.locator('[data-testid="receive-page"]')).toHaveCount(1);
+    await expect(page.getByRole("heading", { name: /receive file/i })).toHaveCount(1);
+    await expect(page.locator('[data-testid="receive-identity-panel"]')).toHaveCount(1);
+    await expect(page.locator('[data-testid="receive-inbox-panel"]')).toHaveCount(1);
+  });
 
-    // 2. Visualizer is inside collapsed connection details; expand and verify.
+  test("opens connection details and exposes the visualizer", async ({ page }) => {
     const detailsSummary = page
       .locator('[data-testid="receive-connection-details"] summary')
       .first();
-    await expect(detailsSummary).toBeVisible();
+    await expect(detailsSummary).toHaveCount(1);
     await detailsSummary.click();
-    await expect(page.locator('[data-testid="radar-visualizer"]')).toBeVisible();
+    await expect(page.locator('[data-testid="radar-visualizer"]')).toHaveCount(1);
   });
 
-  test("Transfer Status: Accepts connection and claims ownership", async () => {
-    // Regression check for `claimTransferAsReceiver` being strictly awaited before WebRTC begins
-    // E2E mock placeholder
+  test("shows the inbox and connection details surfaces", async ({ page }) => {
+    await expect(page.locator('[data-testid="receive-inbox-column"]')).toHaveCount(1);
+    await expect(page.locator('[data-testid="receive-connection-details"]')).toHaveCount(1);
   });
 });

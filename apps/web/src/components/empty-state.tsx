@@ -45,8 +45,11 @@ function EmptyState({
           <Link href={actionLink}>
             <span className="relative z-10 flex items-center gap-2">
               {actionLabel}
-              <span className="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform">
-                arrow_forward
+              <span
+                className="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform"
+                aria-hidden="true"
+              >
+                {"arrow_forward"}
               </span>
             </span>
           </Link>

@@ -2,3 +2,6 @@
 apps/web/public/sw.js
 apps/web/public/swe-worker.js
 apps/web/public/workbox-*.js
+.node
+.next
+node_modules

@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import TransferFailedState from "@/components/transfer/transfer-failed-state";
 
@@ -13,6 +13,15 @@ vi.mock("@/lib/utils/notification", () => ({
   isSecureContext: () => true,
 }));
 
+vi.mock("sonner", () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+  },
+}));
+
+const writeTextMock = vi.fn();
+
 function makePeerRef(state = "connected") {
   return { current: { getState: () => state } } as any;
 }
@@ -22,6 +31,11 @@ describe("TransferFailedState", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    writeTextMock.mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
   });
 
   it("renders without throwing", () => {
@@ -93,5 +107,14 @@ describe("TransferFailedState", () => {
   it("shows NETWORK_STATUS diagnostic row", () => {
     render(<TransferFailedState error="err" peerManagerRef={makePeerRef()} onRetry={onRetry} />);
     expect(screen.getByText("NETWORK_STATUS:")).toBeTruthy();
+  });
+
+  it("copies diagnostics report", async () => {
+    render(<TransferFailedState error="err" peerManagerRef={makePeerRef()} onRetry={onRetry} />);
+    fireEvent.click(screen.getByRole("button", { name: /copy diagnostics/i }));
+
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledTimes(1);
+    });
   });
 });

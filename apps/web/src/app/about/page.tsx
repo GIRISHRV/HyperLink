@@ -3,36 +3,46 @@
 import Link from "next/link";
 import AppHeader from "@/components/app-header";
 import { Button } from "@/components/ui/button";
+import { useTranslations } from "next-intl";
 
 export default function AboutPage() {
+  const t = useTranslations("about");
+
   return (
-    <div className="bg-background-dark min-h-screen text-white">
+    <div className="bg-background-dark min-h-screen text-white" data-testid="about-page">
       <AppHeader variant="landing" />
 
       {/* Hero Section */}
-      <div className="max-w-5xl mx-auto px-6 py-20">
+      <div className="max-w-5xl mx-auto px-6 py-20" data-testid="about-hero">
         <div className="flex items-center gap-2 mb-6">
           <div className="h-1 w-12 bg-bauhaus-blue" />
           <span className="text-xs font-bold uppercase tracking-widest text-gray-500">
-            About HyperLink
+            {t("hero.eyebrow")}
           </span>
         </div>
 
-        <h1 className="text-6xl md:text-8xl font-black leading-[0.9] tracking-tighter uppercase mb-8">
-          How It <span className="text-primary">Works</span>
+        <h1
+          className="text-6xl md:text-8xl font-black leading-[0.9] tracking-tighter uppercase mb-8"
+          data-testid="about-heading"
+        >
+          {t.rich("hero.title", {
+            highlight: (chunks) => <span className="text-primary">{chunks}</span>,
+          })}
         </h1>
 
         <p className="text-xl text-gray-400 max-w-3xl leading-relaxed">
-          HyperLink is a peer-to-peer file transfer application that uses{" "}
-          <span className="text-white font-bold">WebRTC</span> to create direct, encrypted
-          connections between browsers—no servers in between.
+          {t.rich("hero.description", {
+            bold: (chunks) => <span className="text-white font-bold">{chunks}</span>,
+          })}
         </p>
       </div>
 
       {/* How It Works - Step by Step */}
       <div className="max-w-5xl mx-auto px-6 py-16 border-t border-subtle">
         <h2 className="text-4xl font-black uppercase tracking-tight mb-12">
-          The Transfer <span className="text-bauhaus-blue">Process</span>
+          {t.rich("transfer.sectionTitle", {
+            highlight: (chunks) => <span className="text-bauhaus-blue">{chunks}</span>,
+          })}
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -42,11 +52,8 @@ export default function AboutPage() {
               01
             </div>
             <div className="flex flex-col gap-2">
-              <h3 className="text-xl font-bold uppercase">Connection Setup</h3>
-              <p className="text-gray-400 leading-relaxed">
-                Both sender and receiver connect to a signaling server using PeerJS. This server
-                only facilitates the initial handshake—it never touches your files.
-              </p>
+              <h3 className="text-xl font-bold uppercase">{t("transfer.step1.title")}</h3>
+              <p className="text-gray-400 leading-relaxed">{t("transfer.step1.description")}</p>
             </div>
           </div>
 
@@ -56,11 +63,8 @@ export default function AboutPage() {
               02
             </div>
             <div className="flex flex-col gap-2">
-              <h3 className="text-xl font-bold uppercase">Peer Discovery</h3>
-              <p className="text-gray-400 leading-relaxed">
-                Sender enters receiver&apos;s Peer ID (or scans QR code). The signaling server
-                exchanges ICE candidates to establish a direct P2P connection.
-              </p>
+              <h3 className="text-xl font-bold uppercase">{t("transfer.step2.title")}</h3>
+              <p className="text-gray-400 leading-relaxed">{t("transfer.step2.description")}</p>
             </div>
           </div>
 
@@ -70,11 +74,8 @@ export default function AboutPage() {
               03
             </div>
             <div className="flex flex-col gap-2">
-              <h3 className="text-xl font-bold uppercase">Direct Transfer</h3>
-              <p className="text-gray-400 leading-relaxed">
-                Once connected, files are split into chunks and sent directly browser-to-browser via
-                WebRTC data channels. Maximum speed, zero server storage.
-              </p>
+              <h3 className="text-xl font-bold uppercase">{t("transfer.step3.title")}</h3>
+              <p className="text-gray-400 leading-relaxed">{t("transfer.step3.description")}</p>
             </div>
           </div>
 
@@ -84,11 +85,8 @@ export default function AboutPage() {
               04
             </div>
             <div className="flex flex-col gap-2">
-              <h3 className="text-xl font-bold uppercase">Completion</h3>
-              <p className="text-gray-400 leading-relaxed">
-                Receiver downloads the reassembled file. The connection closes and no trace of your
-                data remains on any server.
-              </p>
+              <h3 className="text-xl font-bold uppercase">{t("transfer.step4.title")}</h3>
+              <p className="text-gray-400 leading-relaxed">{t("transfer.step4.description")}</p>
             </div>
           </div>
         </div>
@@ -97,40 +95,39 @@ export default function AboutPage() {
       {/* Technology Stack */}
       <div className="max-w-5xl mx-auto px-6 py-16 border-t border-subtle">
         <h2 className="text-4xl font-black uppercase tracking-tight mb-12">
-          Technology <span className="text-bauhaus-blue">Stack</span>
+          {t.rich("techStack.sectionTitle", {
+            highlight: (chunks) => <span className="text-bauhaus-blue">{chunks}</span>,
+          })}
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           <div className="bg-surface border border-subtle p-6">
             <div className="w-12 h-12 rounded bg-bauhaus-blue flex items-center justify-center mb-4">
-              <span className="material-symbols-outlined text-2xl text-white">hub</span>
+              <span className="material-symbols-outlined text-2xl text-white">{"hub"}</span>
             </div>
-            <h3 className="text-xl font-bold uppercase mb-3">WebRTC</h3>
+            <h3 className="text-xl font-bold uppercase mb-3">{t("techStack.webrtc.title")}</h3>
             <p className="text-gray-400 text-sm leading-relaxed">
-              Real-Time Communication protocol enabling direct browser-to-browser data transfer with
-              built-in NAT traversal using STUN/TURN servers.
+              {t("techStack.webrtc.description")}
             </p>
           </div>
 
           <div className="bg-surface border border-subtle p-6">
             <div className="w-12 h-12 rounded bg-primary flex items-center justify-center mb-4">
-              <span className="material-symbols-outlined text-2xl text-black">encrypted</span>
+              <span className="material-symbols-outlined text-2xl text-black">{"encrypted"}</span>
             </div>
-            <h3 className="text-xl font-bold uppercase mb-3">DTLS/SRTP</h3>
+            <h3 className="text-xl font-bold uppercase mb-3">{t("techStack.dtls.title")}</h3>
             <p className="text-gray-400 text-sm leading-relaxed">
-              Military-grade encryption protocols (DTLS 1.2, SRTP) are enforced by WebRTC, ensuring
-              all data is encrypted end-to-end during transit.
+              {t("techStack.dtls.description")}
             </p>
           </div>
 
           <div className="bg-surface border border-subtle p-6">
             <div className="w-12 h-12 rounded bg-bauhaus-red flex items-center justify-center mb-4">
-              <span className="material-symbols-outlined text-2xl text-white">memory</span>
+              <span className="material-symbols-outlined text-2xl text-white">{"memory"}</span>
             </div>
-            <h3 className="text-xl font-bold uppercase mb-3">Next.js + Supabase</h3>
+            <h3 className="text-xl font-bold uppercase mb-3">{t("techStack.stack.title")}</h3>
             <p className="text-gray-400 text-sm leading-relaxed">
-              React framework for the frontend, Supabase for auth and transfer metadata (not file
-              content). Fully serverless architecture.
+              {t("techStack.stack.description")}
             </p>
           </div>
         </div>
@@ -139,46 +136,39 @@ export default function AboutPage() {
       {/* Security & Privacy */}
       <div className="max-w-5xl mx-auto px-6 py-16 border-t border-subtle">
         <h2 className="text-4xl font-black uppercase tracking-tight mb-12">
-          Security & <span className="text-bauhaus-red">Privacy</span>
+          {t.rich("security.sectionTitle", {
+            highlight: (chunks) => <span className="text-bauhaus-red">{chunks}</span>,
+          })}
         </h2>
 
         <div className="space-y-6">
           <div className="flex gap-4 items-start">
             <div className="flex-shrink-0 w-8 h-8 rounded-full bg-green-500/20 flex items-center justify-center">
-              <span className="material-symbols-outlined text-lg text-green-500">check</span>
+              <span className="material-symbols-outlined text-lg text-green-500">{"check"}</span>
             </div>
             <div>
-              <h3 className="text-lg font-bold mb-1">End-to-End Encryption</h3>
-              <p className="text-gray-400">
-                All transfers are encrypted using DTLS 1.2. Keys are negotiated directly between
-                your browser and the recipient&apos;s—not even our signaling server can access them.
-              </p>
+              <h3 className="text-lg font-bold mb-1">{t("security.e2e.title")}</h3>
+              <p className="text-gray-400">{t("security.e2e.description")}</p>
             </div>
           </div>
 
           <div className="flex gap-4 items-start">
             <div className="flex-shrink-0 w-8 h-8 rounded-full bg-green-500/20 flex items-center justify-center">
-              <span className="material-symbols-outlined text-lg text-green-500">check</span>
+              <span className="material-symbols-outlined text-lg text-green-500">{"check"}</span>
             </div>
             <div>
-              <h3 className="text-lg font-bold mb-1">Zero Server Storage</h3>
-              <p className="text-gray-400">
-                Your files never touch our servers. The signaling server only coordinates the
-                initial handshake. After that, data flows directly between peers.
-              </p>
+              <h3 className="text-lg font-bold mb-1">{t("security.zeroStorage.title")}</h3>
+              <p className="text-gray-400">{t("security.zeroStorage.description")}</p>
             </div>
           </div>
 
           <div className="flex gap-4 items-start">
             <div className="flex-shrink-0 w-8 h-8 rounded-full bg-green-500/20 flex items-center justify-center">
-              <span className="material-symbols-outlined text-lg text-green-500">check</span>
+              <span className="material-symbols-outlined text-lg text-green-500">{"check"}</span>
             </div>
             <div>
-              <h3 className="text-lg font-bold mb-1">Open Source</h3>
-              <p className="text-gray-400">
-                Our codebase is transparent. You can inspect, audit, and verify our security claims
-                yourself. Trust through transparency.
-              </p>
+              <h3 className="text-lg font-bold mb-1">{t("security.openSource.title")}</h3>
+              <p className="text-gray-400">{t("security.openSource.description")}</p>
             </div>
           </div>
         </div>
@@ -187,41 +177,30 @@ export default function AboutPage() {
       {/* FAQ */}
       <div className="max-w-5xl mx-auto px-6 py-16 border-t border-subtle">
         <h2 className="text-4xl font-black uppercase tracking-tight mb-12">
-          Frequently Asked <span className="text-primary">Questions</span>
+          {t.rich("faq.sectionTitle", {
+            highlight: (chunks) => <span className="text-primary">{chunks}</span>,
+          })}
         </h2>
 
         <div className="space-y-8">
           <div>
-            <h3 className="text-xl font-bold mb-2">Is there a file size limit?</h3>
-            <p className="text-gray-400">
-              Technically, no. However, very large files (10GB+) may encounter browser memory
-              limitations. For best results, we recommend files under 5GB.
-            </p>
+            <h3 className="text-xl font-bold mb-2">{t("faq.fileSize.question")}</h3>
+            <p className="text-gray-400">{t("faq.fileSize.answer")}</p>
           </div>
 
           <div>
-            <h3 className="text-xl font-bold mb-2">What if the connection drops?</h3>
-            <p className="text-gray-400">
-              Currently, you&apos;ll need to restart the transfer. We&apos;re working on resume
-              functionality that will allow transfers to pick up where they left off.
-            </p>
+            <h3 className="text-xl font-bold mb-2">{t("faq.connectionDrop.question")}</h3>
+            <p className="text-gray-400">{t("faq.connectionDrop.answer")}</p>
           </div>
 
           <div>
-            <h3 className="text-xl font-bold mb-2">Which browsers are supported?</h3>
-            <p className="text-gray-400">
-              Chrome, Edge, Firefox, Safari, and Opera all support WebRTC. For best performance, use
-              the latest version of Chrome or Edge.
-            </p>
+            <h3 className="text-xl font-bold mb-2">{t("faq.browsers.question")}</h3>
+            <p className="text-gray-400">{t("faq.browsers.answer")}</p>
           </div>
 
           <div>
-            <h3 className="text-xl font-bold mb-2">Why can&apos;t I connect to my peer?</h3>
-            <p className="text-gray-400">
-              Connection issues are usually caused by restrictive firewalls or NAT configurations.
-              Try using a different network, or check if your firewall is blocking WebRTC
-              connections.
-            </p>
+            <h3 className="text-xl font-bold mb-2">{t("faq.cantConnect.question")}</h3>
+            <p className="text-gray-400">{t("faq.cantConnect.answer")}</p>
           </div>
         </div>
       </div>
@@ -229,20 +208,18 @@ export default function AboutPage() {
       {/* CTA */}
       <div className="max-w-5xl mx-auto px-6 py-16 border-t border-subtle">
         <div className="bg-gradient-to-br from-bauhaus-blue/20 to-bauhaus-red/20 border-2 border-primary/30 p-12 text-center">
-          <h2 className="text-4xl font-black uppercase tracking-tight mb-4">Ready to Transfer?</h2>
-          <p className="text-gray-400 mb-8 max-w-2xl mx-auto">
-            Sign in to start secure peer-to-peer file sharing and keep your transfer history.
-          </p>
+          <h2 className="text-4xl font-black uppercase tracking-tight mb-4">{t("cta.title")}</h2>
+          <p className="text-gray-400 mb-8 max-w-2xl mx-auto">{t("cta.description")}</p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Button
               asChild
               size="lg"
               className="bg-bauhaus-blue hover:bg-blue-600 text-white w-full sm:w-auto"
             >
-              <Link href="/send">Send a File</Link>
+              <Link href="/send">{t("cta.sendFile")}</Link>
             </Button>
             <Button asChild size="lg" variant="destructive" className="w-full sm:w-auto">
-              <Link href="/receive">Receive a File</Link>
+              <Link href="/receive">{t("cta.receiveFile")}</Link>
             </Button>
           </div>
         </div>
@@ -259,17 +236,17 @@ export default function AboutPage() {
           <div className="max-w-5xl mx-auto flex justify-between items-center">
             <div className="flex items-center gap-1">
               <span className="font-black text-xl tracking-tighter uppercase text-white">
-                HYPER
+                {t("footer.brand1")}
               </span>
               <span className="font-black text-xl tracking-tighter uppercase text-gray-500">
-                LINK
+                {t("footer.brand2")}
               </span>
             </div>
             <Link
               href="/"
               className="text-gray-500 hover:text-white text-sm uppercase tracking-wider transition-colors"
             >
-              Back to Home
+              {t("footer.backHome")}
             </Link>
           </div>
         </div>

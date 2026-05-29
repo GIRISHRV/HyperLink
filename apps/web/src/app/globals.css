@@ -132,6 +132,17 @@
     --primary: 255 217 0;
     --bauhaus-blue: 30 64 175;
     --bauhaus-red: 220 38 38;
+
+    /* Shared interaction tokens */
+    --ui-motion-fast: 120ms;
+    --ui-motion-base: 220ms;
+    --ui-motion-slow: 320ms;
+    --ui-elevation-soft: 0 8px 24px rgba(0, 0, 0, 0.24);
+    --ui-elevation-strong: 0 16px 36px rgba(0, 0, 0, 0.32);
+    --ui-status-success: 34 197 94;
+    --ui-status-warning: 245 158 11;
+    --ui-status-danger: 239 68 68;
+    --ui-status-info: 59 130 246;
   }
 
   body {
@@ -162,6 +173,46 @@
   .interactive-card {
     @apply transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-primary/5;
   }
+
+  .ui-elevation-soft {
+    box-shadow: var(--ui-elevation-soft);
+  }
+
+  .ui-elevation-strong {
+    box-shadow: var(--ui-elevation-strong);
+  }
+
+  .ui-motion-base {
+    transition-duration: var(--ui-motion-base);
+  }
+
+  .ui-status-chip {
+    @apply inline-flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] font-black uppercase tracking-wider;
+  }
+
+  .ui-status-chip-success {
+    color: rgb(var(--ui-status-success));
+    border-color: rgba(var(--ui-status-success), 0.4);
+    background: rgba(var(--ui-status-success), 0.15);
+  }
+
+  .ui-status-chip-warning {
+    color: rgb(var(--ui-status-warning));
+    border-color: rgba(var(--ui-status-warning), 0.45);
+    background: rgba(var(--ui-status-warning), 0.15);
+  }
+
+  .ui-status-chip-danger {
+    color: rgb(var(--ui-status-danger));
+    border-color: rgba(var(--ui-status-danger), 0.45);
+    background: rgba(var(--ui-status-danger), 0.16);
+  }
+
+  .ui-status-chip-info {
+    color: rgb(var(--ui-status-info));
+    border-color: rgba(var(--ui-status-info), 0.45);
+    background: rgba(var(--ui-status-info), 0.16);
+  }
 }
 
 /* Accessibility: Respect user preference for reduced motion */
@@ -174,4 +225,33 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Accessibility: In-app reduced motion toggle */
+body.ui-reduced-motion *,
+body.ui-reduced-motion *::before,
+body.ui-reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Accessibility: In-app high contrast toggle */
+body.ui-high-contrast {
+  filter: contrast(1.08) saturate(1.05);
+}
+
+body.ui-high-contrast * {
+  text-shadow: none !important;
+}
+
+body.ui-high-contrast :focus-visible {
+  outline: 2px solid #fff !important;
+  outline-offset: 2px !important;
+}
+
+body.ui-high-contrast .border,
+body.ui-high-contrast [class*="border-"] {
+  border-color: rgba(255, 255, 255, 0.55) !important;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { type ChangeEvent, type DragEvent, type RefObject, useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { formatFileSize } from "@repo/utils";
 import { getFileIcon, getFileType } from "@/lib/utils/file-preview";
 
@@ -19,6 +20,7 @@ export default function SendFileWorkspace({
   onFileSelect,
   onRemoveFile,
 }: SendFileWorkspaceProps) {
+  const t = useTranslations("common");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [textPreview, setTextPreview] = useState<string | null>(null);
 
@@ -96,7 +98,7 @@ export default function SendFileWorkspace({
 
           <div className="text-center px-6">
             <div className="mx-auto mb-4 size-16 rounded-full border border-primary/30 bg-primary/10 flex items-center justify-center">
-              <span className="material-symbols-outlined text-primary">add_circle</span>
+              <span className="material-symbols-outlined text-primary">{"add_circle"}</span>
             </div>
             {file ? (
               <>
@@ -108,10 +110,10 @@ export default function SendFileWorkspace({
             ) : (
               <>
                 <p className="text-2xl font-black text-white uppercase tracking-tight">
-                  Select a File
+                  {t("selectAFile")}
                 </p>
                 <p className="font-mono text-xs uppercase tracking-widest text-gray-500 mt-2">
-                  Drag and drop here or click to browse
+                  {t("dragAndDropHere")}
                 </p>
               </>
             )}
@@ -123,7 +125,7 @@ export default function SendFileWorkspace({
         <div className="rounded-lg border border-white/10 bg-black/30 p-4 min-h-[300px] flex flex-col">
           <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-3">
             <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest flex items-center gap-2">
-              <span className="material-symbols-outlined text-sm text-primary">visibility</span>
+              <span className="material-symbols-outlined text-sm text-primary">{"visibility"}</span>
               File Preview
             </h3>
             <span className="text-xs font-mono text-primary uppercase">
@@ -134,7 +136,7 @@ export default function SendFileWorkspace({
           <div className="flex-1 rounded border border-white/10 bg-black/30 p-2 overflow-hidden flex items-center justify-center">
             {!file ? (
               <div className="text-center text-gray-500 text-xs uppercase tracking-widest">
-                Select a file to preview
+                {t("selectAFileToPreview")}
               </div>
             ) : previewUrl && file.type.startsWith("image/") ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -149,7 +151,7 @@ export default function SendFileWorkspace({
               </pre>
             ) : (
               <div className="text-center text-gray-500 text-xs uppercase tracking-widest">
-                Preview unavailable for this file type
+                {t("previewUnavailableForThisFileType")}
               </div>
             )}
           </div>
@@ -165,7 +167,9 @@ export default function SendFileWorkspace({
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-bold text-white truncate">{file.name}</p>
-                <p className="text-xs font-mono text-gray-400">SIZE: {formatFileSize(file.size)}</p>
+                <p className="text-xs font-mono text-gray-400">
+                  {t("sizeLabel")} {formatFileSize(file.size)}
+                </p>
               </div>
             </div>
 
@@ -174,7 +178,7 @@ export default function SendFileWorkspace({
               className="self-start sm:self-auto rounded-md px-2 py-1 text-bauhaus-red hover:bg-bauhaus-red/10 hover:text-red-300 font-bold text-xs uppercase tracking-[0.12em] flex items-center gap-2 transition-colors"
             >
               <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
-                delete
+                {"delete"}
               </span>
               Remove File
             </button>
@@ -184,7 +188,7 @@ export default function SendFileWorkspace({
             data-testid="send-selected-file-placeholder"
             className="text-xs uppercase tracking-widest text-gray-500"
           >
-            No file selected
+            {t("noFileSelected")}
           </p>
         )}
       </div>

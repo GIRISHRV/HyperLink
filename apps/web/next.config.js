@@ -1,4 +1,7 @@
 import withBundleAnalyzerInit from "@next/bundle-analyzer";
+import createNextIntlPlugin from "next-intl/plugin";
+
+const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 import path from "path";
 
 const withBundleAnalyzer = withBundleAnalyzerInit({
@@ -19,6 +22,10 @@ import packageJson from "./package.json" with { type: "json" };
 const nextConfig = {
   // Fix workspace root warning
   outputFileTracingRoot: path.join(process.cwd(), "../../"),
+
+  // Prevent the Next.js dev indicator bubble from masking bottom-left UI
+  // in short viewport screenshots and local QA sessions.
+  devIndicators: false,
 
   env: {
     NEXT_PUBLIC_APP_VERSION: packageJson.version,
@@ -88,7 +95,7 @@ const nextConfig = {
 import { withSentryConfig } from "@sentry/nextjs";
 
 export default withSentryConfig(
-  withBundleAnalyzer(nextConfig),
+  withNextIntl(withBundleAnalyzer(nextConfig)), // closes withNextIntl
   {
     // For all available options, see:
     // https://github.com/getsentry/sentry-webpack-plugin#options

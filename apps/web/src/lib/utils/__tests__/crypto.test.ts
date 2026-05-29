@@ -1,17 +1,17 @@
 // @vitest-environment node
 /**
- * Phase 1 — Cryptography (apps/web/src/lib/utils/crypto.ts)
+ * Phase 4 — Cryptography (apps/web/src/lib/utils/crypto.ts)
  *
  * Tests for: generateSalt, generateIV, deriveKey, encryptChunk,
  * decryptChunk, arrayBufferToBase64, base64ToArrayBuffer
  *
- * Security focus: PBKDF2 strength, AES-GCM authentication, IV management,
- * round-trip integrity, tamper/wrong-key detection.
+ * Security focus: Argon2id key derivation, libsodium secretbox authentication,
+ * nonce management, round-trip integrity, tamper/wrong-key detection.
  *
- * Runs in Node environment to use Node's native Web Crypto (fully spec-compliant).
- * jsdom's @peculiar/webcrypto rejects Buffer-backed ArrayBuffers from TextEncoder.
+ * Runs in Node environment. libsodium-wrappers-sumo uses WASM.
  */
 import { describe, it, expect, beforeAll } from "vitest";
+import sodium from "libsodium-wrappers-sumo";
 import {
   generateSalt,
   generateIV,
@@ -21,6 +21,11 @@ import {
   arrayBufferToBase64,
   base64ToArrayBuffer,
 } from "../crypto";
+
+// Ensure sodium WASM is ready before any tests run
+beforeAll(async () => {
+  await sodium.ready;
+});
 
 // Node environment has globalThis.crypto as native Web Crypto — no polyfill needed.
 
@@ -40,9 +45,7 @@ describe("generateSalt", () => {
   });
 
   it("generates unique salts (no repeats in 100 calls)", () => {
-    const salts = new Set(
-      Array.from({ length: 100 }, () => arrayBufferToBase64(generateSalt()))
-    );
+    const salts = new Set(Array.from({ length: 100 }, () => arrayBufferToBase64(generateSalt())));
     expect(salts.size).toBe(100);
   });
 });
@@ -50,16 +53,14 @@ describe("generateSalt", () => {
 // ─── generateIV ────────────────────────────────────────────────────────────
 
 describe("generateIV", () => {
-  it("returns a Uint8Array of 12 bytes (AES-GCM standard)", () => {
+  it("returns a Uint8Array of 24 bytes (libsodium secretbox nonce)", () => {
     const iv = generateIV();
     expect(iv).toBeInstanceOf(Uint8Array);
-    expect(iv.byteLength).toBe(12);
+    expect(iv.byteLength).toBe(24);
   });
 
   it("generates unique IVs", () => {
-    const ivs = new Set(
-      Array.from({ length: 100 }, () => arrayBufferToBase64(generateIV()))
-    );
+    const ivs = new Set(Array.from({ length: 100 }, () => arrayBufferToBase64(generateIV())));
     expect(ivs.size).toBe(100);
   });
 });
@@ -67,10 +68,10 @@ describe("generateIV", () => {
 // ─── deriveKey ─────────────────────────────────────────────────────────────
 
 describe("deriveKey", () => {
-  it("returns a CryptoKey", async () => {
+  it("returns a 32-byte Uint8Array key (libsodium secretbox)", async () => {
     const key = await deriveKey("password123", generateSalt());
-    expect(key).toBeDefined();
-    expect(key.type).toBe("secret");
+    expect(key).toBeInstanceOf(Uint8Array);
+    expect(key.byteLength).toBe(32);
   });
 
   it("derives the same key for the same password + salt (deterministic)", async () => {
@@ -130,49 +131,51 @@ describe("deriveKey", () => {
 // ─── encryptChunk / decryptChunk ───────────────────────────────────────────
 
 describe("encryptChunk + decryptChunk (round-trip)", () => {
-  let key: CryptoKey;
+  let key: Uint8Array;
+  let salt: Uint8Array;
 
   beforeAll(async () => {
-    key = await deriveKey("test-password", generateSalt());
+    salt = generateSalt();
+    key = await deriveKey("test-password", salt);
   });
 
   it("round-trips ASCII data correctly", async () => {
     const plain = toUint8("Hello, World!").buffer as ArrayBuffer;
-    const encrypted = await encryptChunk(plain, key);
-    const decrypted = await decryptChunk(encrypted, key);
+    const encrypted = await encryptChunk(plain, key, salt);
+    const decrypted = await decryptChunk(encrypted, key, salt);
     expect(Array.from(new Uint8Array(decrypted))).toEqual(Array.from(toUint8("Hello, World!")));
   });
 
   it("round-trips empty data", async () => {
     const plain = new Uint8Array(0).buffer as ArrayBuffer;
-    const encrypted = await encryptChunk(plain, key);
-    const decrypted = await decryptChunk(encrypted, key);
+    const encrypted = await encryptChunk(plain, key, salt);
+    const decrypted = await decryptChunk(encrypted, key, salt);
     expect(decrypted.byteLength).toBe(0);
   });
 
   it("round-trips binary data (random 64KB chunk)", async () => {
     const plain = crypto.getRandomValues(new Uint8Array(65536)).buffer as ArrayBuffer;
-    const encrypted = await encryptChunk(plain, key);
-    const decrypted = await decryptChunk(encrypted, key);
+    const encrypted = await encryptChunk(plain, key, salt);
+    const decrypted = await decryptChunk(encrypted, key, salt);
     expect(new Uint8Array(decrypted)).toEqual(new Uint8Array(plain));
   });
 
-  it("encrypted output is larger than plaintext (IV + auth tag overhead)", async () => {
+  it("encrypted output is larger than plaintext (nonce + auth tag overhead)", async () => {
     const plain = toUint8("payload").buffer as ArrayBuffer;
     const encrypted = await encryptChunk(plain, key);
-    // IV = 12 bytes, auth tag = 16 bytes → overhead = 28 bytes
-    expect(encrypted.byteLength).toBe(plain.byteLength + 12 + 16);
+    // No salt prepended: Nonce = 24 bytes, auth tag = 16 bytes → overhead = 40 bytes
+    expect(encrypted.byteLength).toBe(plain.byteLength + 24 + 16);
   });
 
-  it("different encryptions of same data produce different ciphertexts (random IV)", async () => {
+  it("different encryptions of same data produce different ciphertexts (random nonce)", async () => {
     const plain = toUint8("same data").buffer as ArrayBuffer;
     const enc1 = await encryptChunk(plain, key);
     const enc2 = await encryptChunk(plain, key);
-    // The full buffers should differ because IVs differ
+    // The full buffers should differ because nonces differ
     expect(new Uint8Array(enc1)).not.toEqual(new Uint8Array(enc2));
   });
 
-  it("detects tampered ciphertext (AES-GCM authentication)", async () => {
+  it("detects tampered ciphertext (libsodium secretbox authentication)", async () => {
     const plain = toUint8("test").buffer as ArrayBuffer;
     const encrypted = await encryptChunk(plain, key);
     const tampered = new Uint8Array(encrypted);
@@ -204,7 +207,9 @@ describe("encryptChunk + decryptChunk (round-trip)", () => {
     const encrypted = await encryptChunk(plain.buffer as ArrayBuffer, key);
     const decrypted = await decryptChunk(encrypted, key);
     expect(new Uint8Array(decrypted).length).toBe(plain.length);
-    expect(Array.from(new Uint8Array(decrypted).slice(0, 16))).toEqual(Array.from(plain.slice(0, 16)));
+    expect(Array.from(new Uint8Array(decrypted).slice(0, 16))).toEqual(
+      Array.from(plain.slice(0, 16))
+    );
   });
 });
 
@@ -233,9 +238,10 @@ describe("arrayBufferToBase64 + base64ToArrayBuffer (encoding round-trip)", () =
     expect(restored).toEqual(salt);
   });
 
-  it("produces valid Base64 characters only", () => {
+  it("produces valid URL-safe Base64 characters only (libsodium to_base64)", () => {
     const data = crypto.getRandomValues(new Uint8Array(256));
     const b64 = arrayBufferToBase64(data);
-    expect(b64).toMatch(/^[A-Za-z0-9+/=]*$/);
+    // libsodium uses URL-safe base64 (- and _ instead of + and /)
+    expect(b64).toMatch(/^[A-Za-z0-9\-_=]*$/);
   });
 });

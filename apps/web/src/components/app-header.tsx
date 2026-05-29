@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut, getCurrentUser } from "@/lib/services/auth-service";
 import { useEffect, useState } from "react";
@@ -26,6 +27,7 @@ export default function AppHeader({
   status = "idle",
   onBackCheck,
 }: AppHeaderProps) {
+  const t = useTranslations("common");
   const pathname = usePathname();
   const router = useRouter();
 
@@ -54,7 +56,12 @@ export default function AppHeader({
             if (profile) {
               if (profile.avatar_icon) setAvatarIcon(profile.avatar_icon);
               if (profile.avatar_color) {
-                setAvatarColor(AVATAR_COLOR_MAP[profile.avatar_color] || DEFAULT_AVATAR_COLOR);
+                const avatarColorKey = profile.avatar_color as keyof typeof AVATAR_COLOR_MAP;
+                setAvatarColor(
+                  avatarColorKey in AVATAR_COLOR_MAP
+                    ? AVATAR_COLOR_MAP[avatarColorKey]
+                    : DEFAULT_AVATAR_COLOR
+                );
               }
             }
           })
@@ -88,6 +95,43 @@ export default function AppHeader({
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (variant !== "app") {
+      document.body.style.paddingBottom = "";
+      return;
+    }
+
+    if (typeof window.matchMedia !== "function") {
+      const updateBodyPaddingFromWidth = () => {
+        document.body.style.paddingBottom =
+          window.innerWidth <= 767 ? "calc(5rem + env(safe-area-inset-bottom))" : "";
+      };
+
+      updateBodyPaddingFromWidth();
+      window.addEventListener("resize", updateBodyPaddingFromWidth);
+
+      return () => {
+        window.removeEventListener("resize", updateBodyPaddingFromWidth);
+        document.body.style.paddingBottom = "";
+      };
+    }
+
+    const mediaQuery = window.matchMedia("(max-width: 767px)");
+    const updateBodyPadding = () => {
+      document.body.style.paddingBottom = mediaQuery.matches
+        ? "calc(5rem + env(safe-area-inset-bottom))"
+        : "";
+    };
+
+    updateBodyPadding();
+    mediaQuery.addEventListener("change", updateBodyPadding);
+
+    return () => {
+      mediaQuery.removeEventListener("change", updateBodyPadding);
+      document.body.style.paddingBottom = "";
+    };
+  }, [variant]);
 
   // Lock body scroll when mobile menu is open
   useEffect(() => {
@@ -133,7 +177,15 @@ export default function AppHeader({
   const appNavLinks = [
     { href: "/dashboard", label: "Dashboard" },
     { href: "/history", label: "History" },
+    { href: "/saved", label: "Saved" },
     { href: "/settings", label: "Settings" },
+  ];
+
+  const mobileQuickActions = [
+    { href: "/dashboard", label: "Home", icon: "home" },
+    { href: "/send", label: "Send", icon: "north_east" },
+    { href: "/receive", label: "Receive", icon: "south_west" },
+    { href: "/history", label: "History", icon: "history" },
   ];
 
   const landingNavLinks = [
@@ -146,9 +198,9 @@ export default function AppHeader({
   const Logo = () => (
     <Link href="/" className="flex items-center gap-3 hover:opacity-80 transition-opacity">
       <div className="size-8 bg-primary hover:bg-primary-hover flex items-center justify-center rounded-none text-black">
-        <span className="material-symbols-outlined text-[24px]">link</span>
+        <span className="material-symbols-outlined text-[24px]">{"link"}</span>
       </div>
-      <h1 className="font-black text-xl tracking-wider text-white uppercase">HyperLink</h1>
+      <h1 className="font-black text-xl tracking-wider text-white uppercase">{t("hyperlink")}</h1>
     </Link>
   );
 
@@ -181,10 +233,10 @@ export default function AppHeader({
   // Peer ready badge — only rendered for the transfer variant
   const PeerBadge = ({ mobile = false }: { mobile?: boolean }) => (
     <div
-      className="flex items-center gap-3 px-4 py-2 bg-surface border border-subtle"
+      className="flex items-center gap-2 px-3 py-2 bg-surface border border-subtle min-w-0 max-w-full"
       role="status"
       data-testid="peer-status-badge"
-      aria-label={isPeerReady ? "System status: Ready" : "System status: Initializing"}
+      aria-label={isPeerReady ? "Transfer status: Ready" : "Transfer status: Getting ready"}
     >
       <div className="flex h-3 w-3 relative">
         <span
@@ -194,14 +246,23 @@ export default function AppHeader({
           className={`relative inline-flex rounded-none h-3 w-3 ${isPeerReady ? "bg-green-500" : "bg-red-500"}`}
         />
       </div>
-      <span className="text-xs font-mono text-gray-400" data-testid="peer-status-text">
-        {isPeerReady ? "System Ready" : "Initializing..."}
+      <span
+        className="text-xs font-mono text-gray-400 whitespace-nowrap"
+        data-testid="peer-status-text"
+      >
+        {isPeerReady ? "Ready to transfer" : "Getting ready..."}
       </span>
-      {email && !mobile && <span className="text-xs font-mono text-white ml-2">• {email}</span>}
+      {email && !mobile && (
+        <span className="hidden xl:inline text-xs font-mono text-white ml-2 max-w-[180px] truncate">
+          • {email}
+        </span>
+      )}
     </div>
   );
 
   const links = variant === "app" ? appNavLinks : landingNavLinks;
+  const isQuickActionActive = (path: string) =>
+    pathname === path || (path !== "/" && pathname.startsWith(`${path}/`));
 
   return (
     <>
@@ -212,7 +273,7 @@ export default function AppHeader({
       >
         {!isOnline && (
           <div className="absolute top-full left-0 w-full bg-red-500 text-white text-center text-xs font-bold uppercase tracking-widest py-1 animate-in slide-in-from-top-2 z-50">
-            You are currently offline. Transfers may be interrupted.
+            {t("offlineWarning")}
           </div>
         )}
 
@@ -248,13 +309,22 @@ export default function AppHeader({
                 <>
                   <button
                     onClick={() => {
+                      window.dispatchEvent(new CustomEvent("show-command-palette"));
+                    }}
+                    className="hidden md:flex items-center justify-center size-10 rounded-none bg-surface-elevated hover:bg-white/10 text-gray-400 hover:text-white transition-all border border-subtle"
+                    title="Command Palette (Ctrl+K)"
+                  >
+                    <span className="material-symbols-outlined text-[20px]">{"search"}</span>
+                  </button>
+                  <button
+                    onClick={() => {
                       // Dispatch custom event to trigger shortcuts modal
                       window.dispatchEvent(new CustomEvent("show-keyboard-shortcuts"));
                     }}
                     className="hidden md:flex items-center justify-center size-10 rounded-none bg-surface-elevated hover:bg-white/10 text-gray-400 hover:text-white transition-all border border-subtle"
                     title="Keyboard Shortcuts (Ctrl+/)"
                   >
-                    <span className="material-symbols-outlined text-[20px]">keyboard</span>
+                    <span className="material-symbols-outlined text-[20px]">{"keyboard"}</span>
                   </button>
                   <div
                     className={`size-10 rounded-none ${avatarColor.value} flex items-center justify-center border border-subtle shadow-lg`}
@@ -268,7 +338,7 @@ export default function AppHeader({
                     className="hidden md:flex items-center justify-center size-10 rounded-none bg-surface-elevated hover:bg-red-900/30 text-gray-400 hover:text-red-400 transition-all border border-subtle"
                     title="Sign Out"
                   >
-                    <span className="material-symbols-outlined text-[20px]">logout</span>
+                    <span className="material-symbols-outlined text-[20px]">{"logout"}</span>
                   </button>
                 </>
               )}
@@ -317,7 +387,7 @@ export default function AppHeader({
                 onClick={() => setMobileMenuOpen(false)}
                 className="size-10 flex items-center justify-center text-gray-400 hover:text-white"
               >
-                <span className="material-symbols-outlined">close</span>
+                <span className="material-symbols-outlined">{"close"}</span>
               </button>
             </div>
 
@@ -358,12 +428,25 @@ export default function AppHeader({
                   {variant === "app" && (
                     <button
                       onClick={() => {
+                        window.dispatchEvent(new CustomEvent("show-command-palette"));
+                        setMobileMenuOpen(false);
+                      }}
+                      className="w-full h-12 bg-surface-elevated text-gray-400 hover:text-white transition-all border border-subtle text-sm font-bold uppercase flex items-center justify-center gap-2"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">{"search"}</span>
+                      Command Palette
+                    </button>
+                  )}
+
+                  {variant === "app" && (
+                    <button
+                      onClick={() => {
                         window.dispatchEvent(new CustomEvent("show-keyboard-shortcuts"));
                         setMobileMenuOpen(false); // Close mobile menu
                       }}
                       className="w-full h-12 bg-surface-elevated text-gray-400 hover:text-white transition-all border border-subtle text-sm font-bold uppercase flex items-center justify-center gap-2"
                     >
-                      <span className="material-symbols-outlined text-[18px]">keyboard</span>{" "}
+                      <span className="material-symbols-outlined text-[18px]">{"keyboard"}</span>{" "}
                       Shortcuts
                     </button>
                   )}
@@ -373,7 +456,8 @@ export default function AppHeader({
                       onClick={handleSignOut}
                       className="w-full h-12 bg-surface-elevated text-gray-400 transition-all border border-subtle text-sm font-bold uppercase flex items-center justify-center gap-2"
                     >
-                      <span className="material-symbols-outlined text-[18px]">logout</span> Sign Out
+                      <span className="material-symbols-outlined text-[18px]">{"logout"}</span> Sign
+                      Out
                     </button>
                   ) : (
                     <Link
@@ -388,6 +472,37 @@ export default function AppHeader({
             )}
           </nav>
         </div>
+      )}
+
+      {variant === "app" && !mobileMenuOpen && (
+        <nav
+          className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t border-subtle bg-surface/90 backdrop-blur-md"
+          aria-label="Mobile quick actions"
+        >
+          <div className="grid grid-cols-4 gap-2 px-3 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]">
+            {mobileQuickActions.map((action) => {
+              const isActiveAction = isQuickActionActive(action.href);
+              return (
+                <Link
+                  key={action.href}
+                  href={action.href}
+                  className={`h-14 flex flex-col items-center justify-center gap-1 border transition-colors ${
+                    isActiveAction
+                      ? "border-primary/60 text-primary bg-primary/10"
+                      : "border-white/10 text-gray-400 hover:text-white hover:border-white/30"
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[18px] leading-none">
+                    {action.icon}
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider">
+                    {action.label}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
       )}
     </>
   );

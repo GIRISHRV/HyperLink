@@ -7,10 +7,14 @@ import {
   clearTransfer,
   addFile,
   getLastReceivedChunkIndex,
-} from "@/lib/storage/idb-manager";
+} from "@/lib/storage/db";
 import { logger } from "@repo/utils";
-import { base64ToArrayBuffer } from "@/lib/utils/crypto";
-import { encryptionWorkerClient } from "@/lib/utils/encryption-worker-client";
+import {
+  base64ToArrayBuffer,
+  arrayBufferToBase64,
+  deriveKey,
+  decryptChunk,
+} from "@/lib/utils/crypto";
 import type { TransferStatus } from "@/lib/hooks/use-transfer-state";
 
 const INITIAL_CHUNK_SIZE = 64 * 1024; // Must match sender's initial CHUNK_SIZE
@@ -36,13 +40,17 @@ export class FileReceiver {
   private resumeFromChunk: number = 0; // For crash recovery
   private processedChunkIndexes: Set<number> = new Set();
   private inflightChunkIndexes: Set<number> = new Set();
+  private isAssembling: boolean = false;
+  private isPreparingFinalize: boolean = false;
+  private pendingFinalBlob?: Blob;
+  private pendingFinalHash?: string;
   private writableStream?: FileSystemWritableFileStream;
   private fileHandle?: FileSystemFileHandle;
 
   // Encryption state
   private isEncrypted: boolean = false;
   private salt?: Uint8Array;
-  private cryptoKey?: CryptoKey;
+  private cryptoKey?: Uint8Array;
   private onLog?: (msg: string) => void;
 
   /**
@@ -50,6 +58,180 @@ export class FileReceiver {
    */
   setOnLog(callback: (msg: string) => void): void {
     this.onLog = callback;
+  }
+
+  /**
+   * Prepare finalization: wait for inflight writes, assemble final blob, compute SHA-256,
+   * and notify sender with `transfer-ready` containing last persisted chunk and fileHash.
+   */
+  private async prepareFinalize(): Promise<void> {
+    if (this.isPreparingFinalize || this.status === "complete") return;
+    this.isPreparingFinalize = true;
+    try {
+      // Wait for in-flight writes to finish (bounded wait)
+      const start = Date.now();
+      const MAX_WAIT = 5000; // ms
+      while (this.inflightChunkIndexes.size > 0 && Date.now() - start < MAX_WAIT) {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+
+      if (this.inflightChunkIndexes.size > 0) {
+        logger.warn(
+          { inflight: [...this.inflightChunkIndexes] },
+          "[RECEIVER] Inflight writes still present at finalize timeout"
+        );
+      }
+
+      // Assemble final blob from IDB (or throw for streaming case)
+      let finalBlob: Blob | undefined;
+      if (this.writableStream) {
+        // For direct-to-disk streaming, close the stream and do not reassemble from IDB
+        this.onLog?.("[FS] Closing writable stream for finalization...");
+        try {
+          await this.writableStream.close();
+        } catch (e) {
+          logger.warn({ e }, "[RECEIVER] writableStream.close() failed during finalize");
+        }
+        this.writableStream = undefined;
+        // We cannot reconstruct blob easily for streaming; set finalBlob undefined
+      } else {
+        this.onLog?.("[FS] Assembling final blob from IDB for finalize...");
+        finalBlob = await assembleFileFromCursor(this.transferId, this.fileType);
+      }
+
+      // Compute SHA-256 if we have a blob
+      let fileHash: string | undefined;
+      if (finalBlob) {
+        try {
+          const ab = await finalBlob.arrayBuffer();
+          const digest = await crypto.subtle.digest("SHA-256", ab);
+          // digest is ArrayBuffer -> convert to Uint8Array for helper
+          fileHash = arrayBufferToBase64(new Uint8Array(digest));
+          this.pendingFinalBlob = finalBlob;
+          this.pendingFinalHash = fileHash;
+          logger.debug({ fileHash: fileHash?.slice(0, 8) }, "[RECEIVER] Final blob hash computed");
+        } catch (e) {
+          logger.error({ e }, "[RECEIVER] Failed to compute final blob hash");
+        }
+      }
+
+      // Notify sender that we have durably persisted the chunks (and provide hash if available)
+      if (!this.connection) {
+        logger.warn("[RECEIVER] No connection available to send transfer-ready");
+        return;
+      }
+
+      // Determine the actual last persisted chunk index from IDB rather than assuming
+      // full contiguous arrival. This helps the sender make a safer commit decision.
+      let lastPersisted = -1;
+      try {
+        lastPersisted = await getLastReceivedChunkIndex(this.transferId);
+      } catch (e) {
+        logger.warn({ e }, "[RECEIVER] Failed to query last persisted chunk index");
+      }
+
+      logger.debug(
+        {
+          inflight: this.inflightChunkIndexes.size,
+          processed: this.processedChunkIndexes.size,
+          lastPersisted,
+        },
+        "[RECEIVER] Finalize state summary"
+      );
+
+      const readyMsg: PeerMessage = {
+        type: "transfer-ready",
+        transferId: this.transferId,
+        payload: { lastPersistedChunk: lastPersisted, fileHash },
+        timestamp: Date.now(),
+      };
+
+      this.connection.send(readyMsg);
+      logger.debug({ lastPersisted }, "[RECEIVER] Sent transfer-ready to sender");
+      this.onLog?.("[NET] Sent transfer-ready to sender (durable persistence confirmed)");
+      // Emit deterministic event for transfer-ready
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-ignore
+      import("../events/event-bus").then(({ default: eventBus }) => {
+        eventBus.dispatchEvent({
+          type: "TRANSFER_READY",
+          transferId: this.transferId,
+          lastPersistedChunk: lastPersisted,
+          fileHash,
+        });
+      });
+    } finally {
+      this.isPreparingFinalize = false;
+    }
+  }
+
+  /**
+   * Commit a previously prepared final blob, persist it (addFile), clear transfer, and send transfer-complete
+   */
+  private async commitFinalize(): Promise<void> {
+    if (this.status === "complete") return;
+    this.isAssembling = true;
+    try {
+      let finalBlob = this.pendingFinalBlob;
+      // If we don't have a pending blob (streaming case or missed prepare), assemble now
+      if (!finalBlob && !this.writableStream) {
+        this.onLog?.("[FS] Assembling final blob from IDB for commit...");
+        finalBlob = await assembleFileFromCursor(this.transferId, this.fileType);
+      }
+
+      // Save completed file to IDB if we have a blob
+      if (finalBlob) {
+        try {
+          const saveId = this.storageId || this.transferId;
+          await addFile(saveId, this.fileType, finalBlob);
+          logger.debug({ saveId }, "[RECEIVER] Saved completed file to IndexedDB (commit)");
+        } catch (e) {
+          logger.error({ e }, "[RECEIVER] Failed to save completed file during commit");
+        }
+      }
+
+      this.status = "complete";
+
+      // Notify caller
+      if (this.completeCallback) {
+        this.completeCallback(finalBlob, this.filename);
+      }
+
+      // Clear chunks from IDB
+      await clearTransfer(
+        this.transferId,
+        (cleared, total) => {
+          this.cleanupCallback?.(cleared, total);
+        },
+        this.onLog
+      );
+
+      // Send transfer-complete to sender, include fileHash if available
+      const completeMsg: PeerMessage = {
+        type: "transfer-complete",
+        transferId: this.transferId,
+        payload: { fileHash: this.pendingFinalHash },
+        timestamp: Date.now(),
+      };
+      if (this.connection) this.connection.send(completeMsg);
+      logger.debug("[RECEIVER] Sent transfer-complete to sender");
+      // Emit deterministic TRANSFER_COMPLETE event
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-ignore
+      import("../events/event-bus").then(({ default: eventBus }) => {
+        eventBus.dispatchEvent({
+          type: "TRANSFER_COMPLETE",
+          transferId: this.transferId,
+          fileHash: this.pendingFinalHash,
+        });
+      });
+    } catch (err) {
+      logger.error({ err }, "[RECEIVER] commitFinalize failed");
+    } finally {
+      this.isAssembling = false;
+      this.pendingFinalBlob = undefined;
+      this.pendingFinalHash = undefined;
+    }
   }
 
   /**
@@ -122,6 +304,7 @@ export class FileReceiver {
     this.resumeFromChunk = 0;
     this.processedChunkIndexes.clear();
     this.inflightChunkIndexes.clear();
+    this.isAssembling = false;
 
     // Check IDB for previously received chunks (crash recovery)
     this.onLog?.("[DB] Scanning IndexedDB for partial transfer data...");
@@ -169,9 +352,7 @@ export class FileReceiver {
   async processPassword(password: string): Promise<void> {
     if (!this.isEncrypted || !this.salt) return;
     try {
-      logger.debug({ saltLength: this.salt.length }, "[RECEIVER] Processing password with salt");
-      const result = await encryptionWorkerClient.deriveKey(password, this.salt);
-      this.cryptoKey = result.key;
+      this.cryptoKey = await deriveKey(password, this.salt);
       logger.debug("[RECEIVER] 🔑 Key derived successfully");
       this.onLog?.("[SEC] 🔑 Key derived successfully.");
     } catch (e) {
@@ -217,6 +398,7 @@ export class FileReceiver {
     let chunkData = data;
 
     try {
+      logger.debug({ chunkIndex, offset, isProbe }, "[RECEIVER] handleChunk enter");
       // Decrypt if encrypted
       if (this.isEncrypted) {
         if (!this.cryptoKey) {
@@ -225,7 +407,11 @@ export class FileReceiver {
         }
 
         try {
-          chunkData = await encryptionWorkerClient.decrypt(data, this.cryptoKey);
+          chunkData = await decryptChunk(data, this.cryptoKey, this.salt);
+          logger.debug(
+            { chunkIndex, decryptedBytes: chunkData.byteLength },
+            "[RECEIVER] Decryption succeeded"
+          );
         } catch (e) {
           logger.error({ chunkIndex, e }, "[RECEIVER] Decryption failed! Wrong password?");
           this.onLog?.("[ERR] [SEC] Decryption failed! Incorrect password or corrupted data.");
@@ -247,6 +433,10 @@ export class FileReceiver {
             position: offset,
             data: chunkData,
           });
+          logger.debug(
+            { chunkIndex, offset, written: chunkData.byteLength },
+            "[RECEIVER] Wrote chunk to stream"
+          );
         } else {
           // Fallback or Dual-Write: Store chunk to IndexedDB
           const chunk: FileChunk = {
@@ -256,6 +446,20 @@ export class FileReceiver {
             timestamp: Date.now(),
           };
           await addChunk(chunk);
+          // Diagnostic: confirm durable persistence before ACK
+          logger.debug({ chunkIndex }, "[RECEIVER] addChunk committed to IDB");
+          this.onLog?.(`[DB] Chunk ${chunkIndex} persisted to IndexedDB`);
+          // Dispatch deterministic event for persisted chunk
+          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+          // @ts-ignore
+          import("../events/event-bus").then(({ default: eventBus }) => {
+            eventBus.dispatchEvent({
+              type: "CHUNK_PERSISTED",
+              transferId: this.transferId,
+              chunkIndex,
+              bytesPersisted: chunkData.byteLength ?? null,
+            });
+          });
         }
       } catch (error) {
         logger.error({ chunkIndex, error }, "[RECEIVER] Write failed");
@@ -315,13 +519,17 @@ export class FileReceiver {
       }
 
       // CRITICAL: Send ACK back to sender AFTER storing chunk
+      logger.debug({ chunkIndex, resumeFrom: this.resumeFromChunk }, "[RECEIVER] Sending ACK");
       this.sendAck(chunkIndex);
 
       // Check if transfer is complete via byte count (Safety)
       if (this.bytesReceived >= this.fileSize) {
-        logger.debug("[RECEIVER] All bytes received via count, assembling file...");
-        this.onLog?.("[FS] All bytes received via count. Initiating file assembly...");
-        await this.assembleFile();
+        logger.debug("[RECEIVER] All bytes received via count, preparing finalization...");
+        this.onLog?.("[FS] All bytes received via count. Preparing finalization...");
+        // Prepare finalization: wait for inflight writes, compute final blob & hash, send transfer-ready
+        this.prepareFinalize().catch((err) =>
+          logger.error({ err }, "[RECEIVER] prepareFinalize failed")
+        );
       }
     } finally {
       this.inflightChunkIndexes.delete(chunkIndex);
@@ -355,9 +563,13 @@ export class FileReceiver {
   /**
    * Assemble file from IndexedDB chunks
    */
-  private async assembleFile(): Promise<void> {
+  public async assembleFile(): Promise<void> {
+    // Legacy single-step assemble retained for compatibility.
+    if (this.isAssembling || this.status === "complete") return;
+
+    this.isAssembling = true;
     try {
-      logger.debug("[RECEIVER] assembleFile: Finalizing transfer...");
+      logger.debug("[RECEIVER] assembleFile: Finalizing transfer (legacy path)...");
 
       let finalBlob: Blob | undefined;
 
@@ -393,7 +605,6 @@ export class FileReceiver {
       // Callback with completed file/blob
       if (this.completeCallback) {
         logger.debug("[RECEIVER] Calling completeCallback");
-        // For streaming, finalBlob is undefined; for IDB assembly, it's the Blob
         this.completeCallback(finalBlob, this.filename);
       } else {
         logger.warn("[RECEIVER] No completeCallback set!");
@@ -409,8 +620,20 @@ export class FileReceiver {
         this.onLog
       );
       logger.debug("[RECEIVER] Cleared chunks from IndexedDB");
+      // Emit deterministic TRANSFER_COMPLETE event for legacy assemble path
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-ignore
+      import("../events/event-bus").then(({ default: eventBus }) => {
+        eventBus.dispatchEvent({
+          type: "TRANSFER_COMPLETE",
+          transferId: this.transferId,
+          fileHash: undefined,
+        });
+      });
     } catch (error) {
       logger.error({ error }, "Error assembling file");
+    } finally {
+      this.isAssembling = false;
     }
   }
 
@@ -488,10 +711,21 @@ export class FileReceiver {
       return true;
     }
 
+    if (message.type === "transfer-commit") {
+      logger.debug("[RECEIVER] Sender requested commit (transfer-commit)");
+      this.onLog?.("[SYS] Sender requested commit. Finalizing and committing file...");
+      this.commitFinalize().catch((err) =>
+        logger.error({ err }, "[RECEIVER] commitFinalize failed")
+      );
+      return true;
+    }
+
     if (message.type === "transfer-complete") {
-      logger.debug("[RECEIVER] Sender signaled transfer complete, assembling...");
-      this.onLog?.("[SYS] Sender signaled transfer complete.");
-      this.assembleFile().catch((err) => logger.error({ err }, "[RECEIVER] assembleFile failed"));
+      // Backwards compatibility: treat as commit request
+      logger.debug("[RECEIVER] Received legacy transfer-complete from sender, committing...");
+      this.commitFinalize().catch((err) =>
+        logger.error({ err }, "[RECEIVER] commitFinalize failed (legacy)")
+      );
       return true;
     }
 
@@ -523,8 +757,11 @@ export class FileReceiver {
     try {
       this.connection.send(message);
       // Small buffer drain wait helper
-      const peerConn = this.connection as unknown as { dataChannel?: RTCDataChannel };
-      const dc = peerConn.dataChannel;
+      const peerConn = this.connection as unknown as {
+        dataChannel?: RTCDataChannel;
+        _dc?: RTCDataChannel;
+      };
+      const dc = peerConn.dataChannel || peerConn._dc;
       if (dc && dc.bufferedAmount > 0) {
         await new Promise<void>((resolve) => {
           const check = () => {

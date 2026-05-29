@@ -36,6 +36,17 @@ describe("SendControlPanel", () => {
     expect(onQRScan).toHaveBeenCalledOnce();
   });
 
+  it("shows refresh route button when user-target refresh is enabled", () => {
+    const onRefreshTarget = vi.fn();
+    render(
+      <SendControlPanel {...baseProps} showRefreshTarget={true} onRefreshTarget={onRefreshTarget} />
+    );
+
+    const refreshBtn = screen.getByTestId("refresh-user-route-button");
+    fireEvent.click(refreshBtn);
+    expect(onRefreshTarget).toHaveBeenCalledOnce();
+  });
+
   it("shows 'Set Encryption Password' button when no password is set", () => {
     render(<SendControlPanel {...baseProps} password="" />);
     expect(screen.getByTestId("set-encryption-password-button")).toBeTruthy();
@@ -95,6 +106,37 @@ describe("SendControlPanel", () => {
     expect((btn as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("enables initiate transfer when user target is available without manual code", () => {
+    render(
+      <SendControlPanel
+        {...baseProps}
+        receiverPeerId=""
+        hasUserTarget={true}
+        hasFile={true}
+        isPeerReady={true}
+      />
+    );
+    const btn = screen.getByTestId("initiate-transfer-button");
+    expect((btn as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByTestId("send-validation-message").textContent).toMatch(/linked by account/i);
+  });
+
+  it("disables initiate transfer button when shared link has empty peerId", () => {
+    render(
+      <SendControlPanel
+        {...baseProps}
+        receiverPeerId="https://app.test/send?peerId="
+        hasFile={true}
+        isPeerReady={true}
+      />
+    );
+    const btn = screen.getByTestId("initiate-transfer-button");
+    expect((btn as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("receiver-code-help").textContent).toMatch(
+      /does not include a receiver code/i
+    );
+  });
+
   it("disables initiate transfer button when peer is not ready", () => {
     render(
       <SendControlPanel
@@ -121,5 +163,29 @@ describe("SendControlPanel", () => {
     );
     fireEvent.click(screen.getByTestId("initiate-transfer-button"));
     expect(onSend).toHaveBeenCalledOnce();
+  });
+
+  it("shows ready validation message when all requirements are met", () => {
+    render(
+      <SendControlPanel
+        {...baseProps}
+        receiverPeerId="peer-abc"
+        hasFile={true}
+        isPeerReady={true}
+      />
+    );
+    expect(screen.getByTestId("send-validation-message").textContent).toMatch(/ready to send/i);
+  });
+
+  it("shows missing file validation message when file is not selected", () => {
+    render(
+      <SendControlPanel
+        {...baseProps}
+        receiverPeerId="peer-abc"
+        hasFile={false}
+        isPeerReady={true}
+      />
+    );
+    expect(screen.getByTestId("send-validation-message").textContent).toMatch(/select a file/i);
   });
 });

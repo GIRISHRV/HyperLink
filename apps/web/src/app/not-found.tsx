@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { useTranslations } from "next-intl";
 
 export default function NotFound() {
+  const t = useTranslations("errors.notFound");
+
   return (
     <div className="min-h-screen bg-background-dark text-white flex flex-col items-center justify-center p-4 relative overflow-hidden">
       {/* Background Geometric Shapes */}
@@ -30,14 +33,15 @@ export default function NotFound() {
           <div className="flex items-center gap-3">
             <div className="h-1 w-12 bg-bauhaus-red" />
             <span className="text-sm font-bold uppercase tracking-[0.2em] text-gray-400">
-              Route Not Found
+              {t("eyebrow")}
             </span>
             <div className="h-1 w-12 bg-bauhaus-red" />
           </div>
 
           <p className="text-xl md:text-2xl font-medium text-gray-400 max-w-md">
-            The coordinates you entered don&apos;t exist in our{" "}
-            <span className="text-primary font-bold">hyperspace</span>.
+            {t.rich("description", {
+              bold: (chunks) => <span className="text-primary font-bold">{chunks}</span>,
+            })}
           </p>
         </div>
 
@@ -45,22 +49,22 @@ export default function NotFound() {
         <div className="flex flex-col sm:flex-row gap-4 mt-8 w-full sm:w-auto">
           <Button asChild size="lg" className="w-full sm:w-auto">
             <Link href="/">
-              <span className="material-symbols-outlined">home</span>
-              Go Home
+              <span className="material-symbols-outlined">{"home"}</span>
+              {t("goHome")}
             </Link>
           </Button>
 
           <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
             <Link href="/dashboard">
-              <span className="material-symbols-outlined">dashboard</span>
-              Dashboard
+              <span className="material-symbols-outlined">{"dashboard"}</span>
+              {t("dashboard")}
             </Link>
           </Button>
         </div>
 
         {/* Technical Info */}
         <div className="mt-8 font-mono text-xs text-gray-600 uppercase tracking-wider">
-          ERROR_CODE: HTTP_404 // PAGE_NOT_FOUND
+          {t("technicalInfo")}
         </div>
       </div>
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useTranslations, useLocale } from "next-intl";
 import { useRouter } from "next/navigation";
 import { signOut } from "@/lib/services/auth-service";
 import { useRequireAuth } from "@/lib/hooks/use-require-auth";
@@ -15,10 +16,17 @@ import AppHeader from "@/components/app-header";
 import { toast } from "sonner";
 import { logger } from "@repo/utils";
 import { useAdminStatus } from "@/lib/hooks/use-admin-status";
+import {
+  applyUiPreferencesToDocument,
+  readUiPreferences,
+  saveUiPreference,
+} from "@/lib/ui-preferences";
+import { HeroSkeleton, PageHeaderSkeleton, PanelSkeleton } from "@/components/skeletons";
 
 // Admin Section Component
 function AdminSection({ userId }: { userId: string }) {
   const { isAdmin, loading } = useAdminStatus(userId);
+  const t = useTranslations("settings");
 
   if (loading) {
     return (
@@ -36,29 +44,37 @@ function AdminSection({ userId }: { userId: string }) {
   return (
     <section className="bg-surface/60 backdrop-blur-xl border-l-4 border-purple-500 border-y border-r border-white/5 p-6">
       <h2 className="text-xl font-black uppercase mb-4 tracking-tight flex items-center gap-2 text-white">
-        <span className="material-symbols-outlined text-purple-400 text-xl">security</span>
-        Administration
+        <span className="material-symbols-outlined text-purple-400 text-xl" aria-hidden="true">
+          {"security"}
+        </span>
+        {t("administration")}
       </h2>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <Link
           href="/admin"
           className="bg-purple-900/20 hover:bg-purple-900/40 border border-purple-500/30 hover:border-purple-400 text-purple-300 font-bold py-2 px-3 transition-all text-xs uppercase tracking-wider flex items-center justify-center gap-2"
         >
-          <span className="material-symbols-outlined text-sm">dashboard</span>
-          Admin Dashboard
+          <span className="material-symbols-outlined text-sm" aria-hidden="true">
+            {"dashboard"}
+          </span>
+          {t("adminDashboard")}
         </Link>
         <Link
           href="/admin/incidents"
           className="bg-orange-900/20 hover:bg-orange-900/40 border border-orange-500/30 hover:border-orange-400 text-orange-300 font-bold py-2 px-3 transition-all text-xs uppercase tracking-wider flex items-center justify-center gap-2"
         >
-          <span className="material-symbols-outlined text-sm">report_problem</span>
-          Manage Incidents
+          <span className="material-symbols-outlined text-sm" aria-hidden="true">
+            {"report_problem"}
+          </span>
+          {t("manageIncidents")}
         </Link>
       </div>
       <div className="mt-3 p-2 bg-purple-900/10 border border-purple-500/20 rounded-none">
         <p className="text-xs text-purple-300 flex items-center gap-2">
-          <span className="material-symbols-outlined text-sm">admin_panel_settings</span>
-          You have administrator privileges
+          <span className="material-symbols-outlined text-sm" aria-hidden="true">
+            {"admin_panel_settings"}
+          </span>
+          {t("adminPrivileges")}
         </p>
       </div>
     </section>
@@ -94,9 +110,16 @@ const AVATAR_COLORS = [
 ];
 
 export default function SettingsPage() {
+  const t = useTranslations("settings");
+  const locale = useLocale();
   const router = useRouter();
   const { user, loading } = useRequireAuth();
   const [saving, setSaving] = useState(false);
+
+  const handleLocaleChange = (newLocale: string) => {
+    document.cookie = `NEXT_LOCALE=${newLocale}; path=/; max-age=31536000; SameSite=Lax`;
+    window.location.reload();
+  };
 
   // Profile settings
   const [selectedIcon, setSelectedIcon] = useState("person");
@@ -107,6 +130,8 @@ export default function SettingsPage() {
   // Notification preferences
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [browserNotificationsEnabled, setBrowserNotificationsEnabled] = useState(true);
+  const [reducedMotionEnabled, setReducedMotionEnabled] = useState(false);
+  const [highContrastEnabled, setHighContrastEnabled] = useState(false);
 
   // UI state
   const [saved, setSaved] = useState(false);
@@ -138,7 +163,18 @@ export default function SettingsPage() {
 
     const notifPref = localStorage.getItem("hl_browser_notifications_enabled");
     setBrowserNotificationsEnabled(notifPref === null ? true : notifPref === "true");
+
+    const uiPreferences = readUiPreferences();
+    setReducedMotionEnabled(uiPreferences.reducedMotion);
+    setHighContrastEnabled(uiPreferences.highContrast);
   }, [user]);
+
+  useEffect(() => {
+    applyUiPreferencesToDocument({
+      reducedMotion: reducedMotionEnabled,
+      highContrast: highContrastEnabled,
+    });
+  }, [highContrastEnabled, reducedMotionEnabled]);
 
   useEffect(() => {
     if (user) {
@@ -172,6 +208,9 @@ export default function SettingsPage() {
         "hl_browser_notifications_enabled",
         browserNotificationsEnabled.toString()
       );
+
+      saveUiPreference("reducedMotion", reducedMotionEnabled);
+      saveUiPreference("highContrast", highContrastEnabled);
 
       // Artificial delay for UI feedback and E2E test reliability
       await new Promise((resolve) => setTimeout(resolve, 800));
@@ -219,31 +258,22 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col font-display bg-transparent relative overflow-x-hidden selection:bg-primary selection:text-black">
+    <div
+      className="min-h-screen flex flex-col font-display bg-transparent relative overflow-x-hidden selection:bg-primary selection:text-black"
+      data-testid="settings-page"
+    >
       {loading ? (
         <div className="p-6 md:p-8 lg:p-12 relative z-10">
           <div className="max-w-7xl mx-auto space-y-6">
-            {/* Header Skeleton */}
-            <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 animate-pulse">
-              <div className="flex items-center gap-3">
-                <div className="size-8 bg-white/10 rounded-md" />
-                <div className="h-6 bg-white/10 rounded-full w-32" />
+            <PageHeaderSkeleton />
+            <HeroSkeleton className="mb-0" />
+            <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-6 pt-6">
+              <div className="space-y-6">
+                <PanelSkeleton className="h-[272px]" />
+                <PanelSkeleton className="h-[240px]" />
               </div>
-            </div>
-            {/* Page Header Skeleton */}
-            <div className="animate-pulse rounded-xl border border-white/10 bg-gradient-to-r from-white/[0.05] to-white/[0.02] p-6">
-              <div className="h-3 bg-white/10 rounded-full w-32 mb-4" />
-              <div className="h-12 bg-white/10 rounded-lg w-96 max-w-full mb-3" />
-              <div className="h-4 bg-white/5 rounded-full w-[28rem] max-w-full" />
-            </div>
-            {/* Settings Content Skeleton */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-              <div className="lg:col-span-4">
-                <div className="bg-white/[0.04] border border-white/10 rounded-xl h-96 animate-pulse" />
-              </div>
-              <div className="lg:col-span-8 space-y-6">
-                <div className="bg-white/[0.04] border border-white/10 rounded-xl h-64 animate-pulse" />
-                <div className="bg-white/[0.03] border border-white/10 rounded-xl h-40 animate-pulse" />
+              <div className="space-y-6">
+                <PanelSkeleton className="h-[360px]" />
               </div>
             </div>
           </div>
@@ -260,15 +290,14 @@ export default function SettingsPage() {
               <div className="flex items-center gap-2 mb-3">
                 <div className="h-1 w-8 bg-bauhaus-red"></div>
                 <span className="text-xs font-bold uppercase tracking-widest text-gray-500">
-                  Configuration
+                  {t("configuration")}
                 </span>
               </div>
               <h1 className="text-4xl md:text-5xl font-black tracking-tighter uppercase mb-2 text-white">
-                Settings<span className="text-bauhaus-blue">.</span>
+                {t("settingsTitle")}
+                <span className="text-bauhaus-blue">.</span>
               </h1>
-              <p className="text-gray-400 max-w-xl">
-                Customize your profile and manage your HyperLink account.
-              </p>
+              <p className="text-gray-400 max-w-xl">{t("customize")}</p>
             </div>
 
             {/* Single Column Layout - All Cards Stacked */}
@@ -276,7 +305,7 @@ export default function SettingsPage() {
               {/* Preview Card */}
               <div className="bg-surface/60 backdrop-blur-xl p-6 border-l-4 border-primary border-y border-r border-white/5">
                 <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-6">
-                  Live Preview
+                  {t("livePreview")}
                 </h3>
                 <div className="flex items-center gap-8">
                   <div
@@ -295,16 +324,18 @@ export default function SettingsPage() {
                   <div className="flex gap-3">
                     <div className="bg-bauhaus-blue/20 p-3 text-center border border-bauhaus-blue/30">
                       <span className="material-symbols-outlined text-bauhaus-blue text-xl">
-                        upload
+                        {"upload"}
                       </span>
                     </div>
                     <div className="bg-bauhaus-red/20 p-3 text-center border border-bauhaus-red/30">
                       <span className="material-symbols-outlined text-bauhaus-red text-xl">
-                        download
+                        {"download"}
                       </span>
                     </div>
                     <div className="bg-primary/20 p-3 text-center border border-primary/30">
-                      <span className="material-symbols-outlined text-primary text-xl">link</span>
+                      <span className="material-symbols-outlined text-primary text-xl">
+                        {"link"}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -314,16 +345,16 @@ export default function SettingsPage() {
               <section className="bg-surface/60 backdrop-blur-xl border-l-4 border-bauhaus-blue border-y border-r border-white/5 p-6">
                 <h2 className="text-xl font-black uppercase mb-4 tracking-tight flex items-center gap-2 text-white">
                   <span className="material-symbols-outlined text-bauhaus-blue text-xl">
-                    person
+                    {"person"}
                   </span>
-                  Profile & Appearance
+                  {t("profileAndAppearance")}
                 </h2>
 
                 {/* Profile Fields */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                   <div>
                     <label className="block text-xs uppercase tracking-widest text-gray-400 mb-2 font-bold">
-                      Display Name
+                      {t("displayName")}
                     </label>
                     <input
                       id="settings-display-name"
@@ -336,7 +367,7 @@ export default function SettingsPage() {
                   </div>
                   <div>
                     <label className="block text-xs uppercase tracking-widest text-gray-400 mb-2 font-bold">
-                      Email Address
+                      {t("emailAddress")}
                     </label>
                     <input
                       id="settings-email"
@@ -353,11 +384,12 @@ export default function SettingsPage() {
                   {/* Avatar Icon */}
                   <div>
                     <h3 className="text-xs uppercase tracking-widest text-gray-400 mb-3 font-bold">
-                      Avatar Icon
+                      {t("avatarIcon")}
                     </h3>
                     <div className="grid grid-cols-6 gap-2">
                       {AVATAR_ICONS.slice(0, 12).map((icon) => (
                         <button
+                          type="button"
                           key={icon}
                           onClick={() => setSelectedIcon(icon)}
                           className={`size-10 flex items-center justify-center border transition-all hover:scale-110 active:scale-95 text-white relative overflow-hidden ${
@@ -384,11 +416,12 @@ export default function SettingsPage() {
                   {/* Avatar Color */}
                   <div>
                     <h3 className="text-xs uppercase tracking-widest text-gray-400 mb-3 font-bold">
-                      Avatar Color
+                      {t("avatarColor")}
                     </h3>
                     <div className="grid grid-cols-1 gap-2">
                       {AVATAR_COLORS.map((color) => (
                         <button
+                          type="button"
                           key={color.value}
                           onClick={() => setSelectedColor(color)}
                           className={`flex items-center gap-2 p-2 border transition-all hover:scale-105 active:scale-[0.98] relative overflow-hidden ${
@@ -414,23 +447,55 @@ export default function SettingsPage() {
               {/* Preferences Card */}
               <section className="bg-surface/60 backdrop-blur-xl border-l-4 border-primary border-y border-r border-white/5 p-6">
                 <h2 className="text-xl font-black uppercase mb-4 tracking-tight flex items-center gap-2 text-white">
-                  <span className="material-symbols-outlined text-primary text-xl">tune</span>
-                  Preferences
+                  <span className="material-symbols-outlined text-primary text-xl">{"tune"}</span>
+                  {t("preferences")}
                 </h2>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Language Selector */}
+                  <div className="flex items-center justify-between p-3 bg-white/5 border border-white/10 md:col-span-2">
+                    <div className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-primary text-lg">
+                        {"language"}
+                      </span>
+                      <div>
+                        <h3 className="text-sm font-bold text-white">{t("language")}</h3>
+                        <p className="text-xs text-gray-400">{t("languageDescription")}</p>
+                      </div>
+                    </div>
+                    <select
+                      value={locale}
+                      onChange={(e) => handleLocaleChange(e.target.value)}
+                      className="bg-black/40 border border-white/20 text-white text-xs font-mono py-1.5 px-3 rounded-md outline-none focus:border-primary cursor-pointer hover:border-white/40 transition-colors"
+                    >
+                      <option value="en" className="bg-neutral-900 text-white">
+                        {t("english")}
+                      </option>
+                      <option value="es" className="bg-neutral-900 text-white">
+                        {t("spanish")}
+                      </option>
+                      <option value="ta" className="bg-neutral-900 text-white">
+                        {t("tamil")}
+                      </option>
+                    </select>
+                  </div>
+
                   {/* Sound Effects */}
                   <div className="flex items-center justify-between p-3 bg-white/5 border border-white/10">
                     <div className="flex items-center gap-2">
                       <span className="material-symbols-outlined text-primary text-lg">
-                        volume_up
+                        {"volume_up"}
                       </span>
                       <div>
-                        <h3 className="text-sm font-bold text-white">Sound Effects</h3>
-                        <p className="text-xs text-gray-400">Audio chimes</p>
+                        <h3 className="text-sm font-bold text-white">{t("soundEffects")}</h3>
+                        <p className="text-xs text-gray-400">{t("audioChimes")}</p>
                       </div>
                     </div>
                     <button
+                      type="button"
+                      role="switch"
+                      aria-checked={soundEnabled}
+                      aria-label="Toggle sound effects"
                       onClick={() => setSoundEnabled(!soundEnabled)}
                       className={`relative inline-flex h-6 w-11 items-center transition-all focus:outline-none ${soundEnabled ? "bg-primary" : "bg-white/10"}`}
                     >
@@ -444,14 +509,18 @@ export default function SettingsPage() {
                   <div className="flex items-center justify-between p-3 bg-white/5 border border-white/10">
                     <div className="flex items-center gap-2">
                       <span className="material-symbols-outlined text-bauhaus-blue text-lg">
-                        notifications
+                        {"notifications"}
                       </span>
                       <div>
-                        <h3 className="text-sm font-bold text-white">Notifications</h3>
-                        <p className="text-xs text-gray-400">Desktop alerts</p>
+                        <h3 className="text-sm font-bold text-white">{t("notificationsTitle")}</h3>
+                        <p className="text-xs text-gray-400">{t("desktopAlerts")}</p>
                       </div>
                     </div>
                     <button
+                      type="button"
+                      role="switch"
+                      aria-checked={browserNotificationsEnabled}
+                      aria-label="Toggle desktop notifications"
                       onClick={() => setBrowserNotificationsEnabled(!browserNotificationsEnabled)}
                       className={`relative inline-flex h-6 w-11 items-center transition-all focus:outline-none ${browserNotificationsEnabled ? "bg-primary" : "bg-white/10"}`}
                     >
@@ -465,19 +534,73 @@ export default function SettingsPage() {
                   <div className="flex items-center justify-between p-3 bg-white/5 border border-white/10 md:col-span-2">
                     <div className="flex items-center gap-2">
                       <span className="material-symbols-outlined text-yellow-500 text-lg">
-                        router
+                        {"router"}
                       </span>
                       <div>
-                        <h3 className="text-sm font-bold text-white">Compatibility Mode</h3>
-                        <p className="text-xs text-gray-400">Force relay for strict firewalls</p>
+                        <h3 className="text-sm font-bold text-white">{t("compatibilityMode")}</h3>
+                        <p className="text-xs text-gray-400">{t("forceRelay")}</p>
                       </div>
                     </div>
                     <button
+                      type="button"
+                      role="switch"
+                      aria-checked={compatibilityMode}
+                      aria-label="Toggle compatibility mode"
                       onClick={() => setCompatibilityMode(!compatibilityMode)}
                       className={`relative inline-flex h-6 w-11 items-center transition-all focus:outline-none ${compatibilityMode ? "bg-primary" : "bg-white/10"}`}
                     >
                       <span
                         className={`inline-block size-4 transform bg-white transition-transform ${compatibilityMode ? "translate-x-6" : "translate-x-1"}`}
+                      />
+                    </button>
+                  </div>
+
+                  {/* Reduced Motion */}
+                  <div className="flex items-center justify-between p-3 bg-white/5 border border-white/10">
+                    <div className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-emerald-400 text-lg">
+                        {"motion_photos_pause"}
+                      </span>
+                      <div>
+                        <h3 className="text-sm font-bold text-white">{t("reducedMotion")}</h3>
+                        <p className="text-xs text-gray-400">{t("minimizeAnimation")}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={reducedMotionEnabled}
+                      aria-label="Toggle reduced motion"
+                      onClick={() => setReducedMotionEnabled(!reducedMotionEnabled)}
+                      className={`relative inline-flex h-6 w-11 items-center transition-all focus:outline-none ${reducedMotionEnabled ? "bg-primary" : "bg-white/10"}`}
+                    >
+                      <span
+                        className={`inline-block size-4 transform bg-white transition-transform ${reducedMotionEnabled ? "translate-x-6" : "translate-x-1"}`}
+                      />
+                    </button>
+                  </div>
+
+                  {/* High Contrast */}
+                  <div className="flex items-center justify-between p-3 bg-white/5 border border-white/10">
+                    <div className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-cyan-300 text-lg">
+                        {"contrast"}
+                      </span>
+                      <div>
+                        <h3 className="text-sm font-bold text-white">{t("highContrast")}</h3>
+                        <p className="text-xs text-gray-400">{t("boostContrast")}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={highContrastEnabled}
+                      aria-label="Toggle high contrast"
+                      onClick={() => setHighContrastEnabled(!highContrastEnabled)}
+                      className={`relative inline-flex h-6 w-11 items-center transition-all focus:outline-none ${highContrastEnabled ? "bg-primary" : "bg-white/10"}`}
+                    >
+                      <span
+                        className={`inline-block size-4 transform bg-white transition-transform ${highContrastEnabled ? "translate-x-6" : "translate-x-1"}`}
                       />
                     </button>
                   </div>
@@ -488,24 +611,27 @@ export default function SettingsPage() {
               <section className="bg-surface/60 backdrop-blur-xl border-l-4 border-bauhaus-red border-y border-r border-white/5 p-6">
                 <h2 className="text-xl font-black uppercase mb-4 tracking-tight flex items-center gap-2 text-white">
                   <span className="material-symbols-outlined text-bauhaus-red text-xl">
-                    admin_panel_settings
+                    {"admin_panel_settings"}
                   </span>
-                  Account
+                  {t("accountHeading")}
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <Link
                     href="/status"
                     className="bg-white/5 hover:bg-white/10 border border-white/20 hover:border-primary text-white font-bold py-2 px-3 transition-all text-xs uppercase tracking-wider text-center flex items-center justify-center gap-2"
                   >
-                    <span className="material-symbols-outlined text-sm">radar</span>
-                    Network Status
+                    <span className="material-symbols-outlined text-sm">{"radar"}</span>
+                    {t("networkStatus")}
                   </Link>
                   <button
+                    type="button"
                     onClick={handleSignOut}
                     className="bg-red-900/30 hover:bg-red-900/50 border border-red-900/50 hover:border-red-500 text-red-400 font-bold py-2 px-3 transition-all text-xs uppercase tracking-wider flex items-center justify-center gap-2 relative overflow-hidden"
                   >
-                    <span className="material-symbols-outlined text-sm relative z-10">logout</span>
-                    <span className="relative z-10">Sign Out</span>
+                    <span className="material-symbols-outlined text-sm relative z-10">
+                      {"logout"}
+                    </span>
+                    <span className="relative z-10">{t("signOut")}</span>
                     <Ripple color="rgba(239, 68, 68, 0.3)" />
                   </button>
                 </div>
@@ -518,39 +644,41 @@ export default function SettingsPage() {
               <section className="bg-surface/60 backdrop-blur-xl border-l-4 border-red-700 border-y border-r border-white/5 p-6">
                 <h2 className="text-xl font-black uppercase mb-2 tracking-tight flex items-center gap-2 text-white">
                   <span className="material-symbols-outlined text-red-500 text-xl">
-                    delete_forever
+                    {"delete_forever"}
                   </span>
-                  Danger Zone
+                  {t("dangerZoneHeading")}
                 </h2>
                 <p className="text-sm text-gray-400 mb-4">
-                  Permanently delete your account and all data. This action{" "}
-                  <strong className="text-white">cannot be undone</strong>.{" "}
+                  {t("permanentlyDeleteWarning")}{" "}
+                  <strong className="text-white">{t("cannotBeUndone")}</strong>.{" "}
                   <Link
                     href="/privacy"
                     className="text-primary underline hover:text-yellow-300 transition-colors"
                   >
-                    Privacy Policy
+                    {t("privacyPolicy")}
                   </Link>
                 </p>
                 <button
+                  type="button"
                   onClick={() => setShowDeleteModal(true)}
                   className="bg-red-950/50 hover:bg-red-900/60 border border-red-800 hover:border-red-500 text-red-400 font-bold py-2 px-4 transition-all text-xs uppercase tracking-wider flex items-center gap-2 relative overflow-hidden"
                 >
                   <span className="material-symbols-outlined text-sm relative z-10">
-                    delete_forever
+                    {"delete_forever"}
                   </span>
-                  <span className="relative z-10">Delete My Account</span>
+                  <span className="relative z-10">{t("deleteMyAccount")}</span>
                 </button>
               </section>
 
               {/* Save Button */}
               <div className="flex justify-end">
                 <button
+                  type="button"
                   onClick={handleSave}
                   disabled={saving}
                   className="bg-primary hover:bg-yellow-400 text-black font-bold py-3 px-8 uppercase tracking-wider transition-all active:scale-95 flex items-center gap-2 disabled:opacity-50 text-sm relative overflow-hidden"
                 >
-                  <span className="material-symbols-outlined text-lg relative z-10">save</span>
+                  <span className="material-symbols-outlined text-lg relative z-10">{"save"}</span>
                   <span className="relative z-10">
                     {saving ? "Saving..." : saved ? "Saved!" : "Save Changes"}
                   </span>
@@ -566,17 +694,20 @@ export default function SettingsPage() {
               <div className="w-full max-w-md bg-surface border border-red-900/50 shadow-2xl">
                 <div className="p-6">
                   <div className="flex items-center gap-3 mb-4">
-                    <span className="material-symbols-outlined text-red-500 text-3xl">warning</span>
+                    <span className="material-symbols-outlined text-red-500 text-3xl">
+                      {"warning"}
+                    </span>
                     <h2 className="text-xl font-black uppercase tracking-tight text-white">
-                      Delete Account
+                      {t("deleteAccount")}
                     </h2>
                   </div>
                   <p className="text-gray-300 text-sm mb-4 leading-relaxed">
-                    This will <strong className="text-white">permanently delete</strong> your
-                    account, profile, and all transfer history. This cannot be undone.
+                    {t("thisWill")} <strong className="text-white">{t("permanentlyDelete")}</strong>{" "}
+                    your account, profile, and all transfer history. This cannot be undone.
                   </p>
                   <p className="text-xs text-gray-400 mb-2 uppercase tracking-widest">
-                    Type <strong className="text-red-400">DELETE</strong> to confirm
+                    {t("typeWord")} <strong className="text-red-400">{t("deleteWord")}</strong> to
+                    confirm
                   </p>
                   <input
                     type="text"
@@ -588,6 +719,7 @@ export default function SettingsPage() {
                   />
                   <div className="flex gap-3">
                     <button
+                      type="button"
                       onClick={() => {
                         setShowDeleteModal(false);
                         setDeleteConfirmText("");
@@ -595,9 +727,10 @@ export default function SettingsPage() {
                       disabled={deleting}
                       className="flex-1 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold py-2.5 px-4 transition-all uppercase tracking-wider text-xs"
                     >
-                      Cancel
+                      {t("cancel")}
                     </button>
                     <button
+                      type="button"
                       onClick={handleDeleteAccount}
                       disabled={deleteConfirmText !== "DELETE" || deleting}
                       className="flex-1 bg-red-900/50 hover:bg-red-800/60 border border-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-red-300 font-bold py-2.5 px-4 transition-all uppercase tracking-wider text-xs"

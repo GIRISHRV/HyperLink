@@ -50,7 +50,20 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     }
 
     return (
-      <button className={classes} ref={ref} {...props}>
+      <button
+        className={classes}
+        ref={ref}
+        id={props.id}
+        type={props.type}
+        onClick={props.onClick}
+        onKeyDown={props.onKeyDown}
+        disabled={props.disabled}
+        aria-label={props["aria-label"]}
+        aria-expanded={props["aria-expanded"]}
+        aria-pressed={props["aria-pressed"]}
+        tabIndex={props.tabIndex}
+        data-testid={(props as any)["data-testid"]}
+      >
         {children}
       </button>
     );

@@ -1,6 +1,7 @@
 "use client";
 
 import { formatFileSize } from "@repo/utils";
+import { useTranslations } from "next-intl";
 import type { RefObject } from "react";
 
 interface FileDropZoneProps {
@@ -16,6 +17,7 @@ export default function FileDropZone({
   onDrop,
   onFileSelect,
 }: FileDropZoneProps) {
+  const t = useTranslations("common");
   return (
     <div
       role="button"
@@ -52,7 +54,7 @@ export default function FileDropZone({
           <div className="absolute inset-0 bg-primary/10 rounded-full animate-ping opacity-20 group-hover:opacity-40 duration-1000"></div>
           <div className="absolute inset-0 border border-primary/30 rounded-full scale-100 group-hover:scale-110 transition-transform duration-500"></div>
           <span className="material-symbols-outlined text-primary text-6xl group-hover:scale-110 transition-transform duration-300 drop-shadow-[0_0_15px_rgba(255,234,46,0.5)]">
-            add_circle
+            {"add_circle"}
           </span>
         </div>
 
@@ -66,10 +68,10 @@ export default function FileDropZone({
         ) : (
           <div className="text-center space-y-2">
             <p className="text-2xl font-black text-white uppercase tracking-tight group-hover:text-primary transition-colors">
-              Select a File
+              {t("selectAFile")}
             </p>
             <p className="font-mono text-muted text-xs uppercase tracking-widest">
-              Drag and drop here or click to browse
+              {t("dragAndDropHere")}
             </p>
           </div>
         )}

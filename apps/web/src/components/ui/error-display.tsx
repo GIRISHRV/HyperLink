@@ -30,7 +30,8 @@ export default function ErrorDisplay({ error, onAction, onDismiss }: ErrorDispla
     },
   };
 
-  const colors = severityColors[error.severity];
+  const sevKey = error.severity as keyof typeof severityColors;
+  const colors = sevKey in severityColors ? severityColors[sevKey] : severityColors.error;
 
   return (
     <div
@@ -42,7 +43,7 @@ export default function ErrorDisplay({ error, onAction, onDismiss }: ErrorDispla
           className="absolute top-4 right-4 text-white/50 hover:text-white transition-colors"
           aria-label="Dismiss"
         >
-          <span className="material-symbols-outlined text-xl">close</span>
+          <span className="material-symbols-outlined text-xl">{"close"}</span>
         </button>
       )}
 

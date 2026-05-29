@@ -8,6 +8,8 @@ DROP TABLE IF EXISTS public.transfers CASCADE;
 DROP TABLE IF EXISTS public.user_profiles CASCADE;
 DROP TABLE IF EXISTS public.incidents CASCADE;
 DROP TABLE IF EXISTS public.account_deletions CASCADE;
+DROP TABLE IF EXISTS public.saved_peers CASCADE;
+DROP TABLE IF EXISTS public.receive_requests CASCADE;
 
 DROP FUNCTION IF EXISTS public.notify_transfer_update() CASCADE;
 DROP FUNCTION IF EXISTS public.claim_transfer(UUID) CASCADE;
@@ -20,6 +22,20 @@ DROP FUNCTION IF EXISTS public.create_default_user_profile() CASCADE;
 DROP FUNCTION IF EXISTS public.update_updated_at_column() CASCADE;
 DROP FUNCTION IF EXISTS public.make_user_admin(TEXT) CASCADE;
 DROP FUNCTION IF EXISTS public.revoke_user_admin(TEXT) CASCADE;
+DROP FUNCTION IF EXISTS public.get_peer_presence(UUID) CASCADE;
+DROP FUNCTION IF EXISTS public.get_peer_presences(UUID[]) CASCADE;
+DROP FUNCTION IF EXISTS public.get_user_display_names(UUID[]) CASCADE;
+DROP FUNCTION IF EXISTS public.resolve_peer_presence_by_peer_id(TEXT) CASCADE;
+DROP FUNCTION IF EXISTS public.clear_presence_if_session(UUID) CASCADE;
+DROP FUNCTION IF EXISTS public.saved_peers_set_updated_at() CASCADE;
+DROP FUNCTION IF EXISTS public.upsert_saved_peer(UUID, TEXT, TEXT) CASCADE;
+DROP FUNCTION IF EXISTS public.get_saved_peers() CASCADE;
+DROP FUNCTION IF EXISTS public.delete_saved_peer(UUID) CASCADE;
+DROP FUNCTION IF EXISTS public.clear_saved_peers() CASCADE;
+DROP FUNCTION IF EXISTS public.create_receive_request(UUID, TEXT) CASCADE;
+DROP FUNCTION IF EXISTS public.respond_receive_request(UUID, BOOLEAN) CASCADE;
+DROP FUNCTION IF EXISTS public.get_pending_receive_requests() CASCADE;
+DROP FUNCTION IF EXISTS public.cleanup_expired_receive_requests() CASCADE;
 
 -- ─────────────────────────────────────────────────────────────
 -- 1. TRANSFERS TABLE
@@ -114,6 +130,9 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
   avatar_color   TEXT DEFAULT 'bg-primary',
   is_admin       BOOLEAN DEFAULT FALSE,
   active_peer_id TEXT,
+  presence_mode  TEXT NOT NULL DEFAULT 'idle' CHECK (presence_mode IN ('idle', 'send', 'receive', 'busy')),
+  presence_updated_at TIMESTAMPTZ DEFAULT NOW(),
+  presence_session_id UUID,
   created_at     TIMESTAMPTZ DEFAULT NOW(),
   updated_at     TIMESTAMPTZ DEFAULT NOW()
 );
@@ -121,6 +140,9 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
 CREATE INDEX IF NOT EXISTS user_profiles_user_id_idx       ON public.user_profiles(user_id);
 CREATE INDEX IF NOT EXISTS idx_user_profiles_is_admin      ON public.user_profiles(is_admin) WHERE is_admin = true;
 CREATE INDEX IF NOT EXISTS user_profiles_active_peer_id_idx ON public.user_profiles(active_peer_id);
+CREATE INDEX IF NOT EXISTS user_profiles_presence_mode_idx  ON public.user_profiles(presence_mode);
+CREATE INDEX IF NOT EXISTS user_profiles_presence_updated_at_idx ON public.user_profiles(presence_updated_at DESC);
+CREATE INDEX IF NOT EXISTS user_profiles_presence_session_id_idx ON public.user_profiles(presence_session_id);
 
 ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
 
@@ -143,19 +165,191 @@ END $$;
 -- Restrict authenticated users to non-privileged profile columns only.
 -- This prevents self-escalation via updates to sensitive fields like is_admin.
 REVOKE UPDATE ON public.user_profiles FROM authenticated;
-GRANT UPDATE (display_name, avatar_icon, avatar_color, active_peer_id) ON public.user_profiles TO authenticated;
+GRANT UPDATE (
+  display_name,
+  avatar_icon,
+  avatar_color,
+  active_peer_id,
+  presence_mode,
+  presence_updated_at,
+  presence_session_id
+) ON public.user_profiles TO authenticated;
 
--- Create a restricted view for peer discovery that only exposes necessary fields
--- This prevents authenticated users from seeing sensitive profile data like is_admin, display_name, etc.
-CREATE OR REPLACE VIEW public.peer_discovery AS
-SELECT
-  user_id,
-  active_peer_id
-FROM public.user_profiles
-WHERE active_peer_id IS NOT NULL;
+-- peer_discovery view has been deprecated. Use SECURITY DEFINER RPCs
+-- get_peer_presence/get_peer_presences instead of querying discovery objects directly.
 
--- Grant SELECT on the view to authenticated users
-GRANT SELECT ON public.peer_discovery TO authenticated;
+-- Resolve live presence state for a known user ID.
+CREATE OR REPLACE FUNCTION public.get_peer_presence(p_user_id UUID)
+RETURNS TABLE(
+  user_id UUID,
+  active_peer_id TEXT,
+  presence_mode TEXT,
+  presence_updated_at TIMESTAMPTZ,
+  presence_session_id UUID
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    up.user_id,
+    up.active_peer_id,
+    up.presence_mode,
+    up.presence_updated_at,
+    up.presence_session_id
+  FROM public.user_profiles up
+  WHERE up.user_id = p_user_id
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_peer_presence(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_peer_presence(UUID) TO authenticated;
+
+-- Resolve live presence state for many users in one query.
+CREATE OR REPLACE FUNCTION public.get_peer_presences(p_user_ids UUID[])
+RETURNS TABLE(
+  user_id UUID,
+  active_peer_id TEXT,
+  presence_mode TEXT,
+  presence_updated_at TIMESTAMPTZ,
+  presence_session_id UUID
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    up.user_id,
+    up.active_peer_id,
+    up.presence_mode,
+    up.presence_updated_at,
+    up.presence_session_id
+  FROM public.user_profiles up
+  WHERE p_user_ids IS NOT NULL
+    AND up.user_id = ANY(p_user_ids);
+$$;
+
+REVOKE ALL ON FUNCTION public.get_peer_presences(UUID[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_peer_presences(UUID[]) TO authenticated;
+
+-- Resolve display names for many users in one query.
+CREATE OR REPLACE FUNCTION public.get_user_display_names(p_user_ids UUID[])
+RETURNS TABLE(
+  user_id UUID,
+  display_name TEXT
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    up.user_id,
+    NULLIF(TRIM(up.display_name), '') AS display_name
+  FROM public.user_profiles up
+  WHERE p_user_ids IS NOT NULL
+    AND up.user_id = ANY(p_user_ids);
+$$;
+
+REVOKE ALL ON FUNCTION public.get_user_display_names(UUID[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_user_display_names(UUID[]) TO authenticated;
+
+-- Resolve the current user/presence tuple from an ephemeral peer code.
+CREATE OR REPLACE FUNCTION public.resolve_peer_presence_by_peer_id(p_peer_id TEXT)
+RETURNS TABLE(
+  user_id UUID,
+  active_peer_id TEXT,
+  presence_mode TEXT,
+  presence_updated_at TIMESTAMPTZ,
+  presence_session_id UUID
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    up.user_id,
+    up.active_peer_id,
+    up.presence_mode,
+    up.presence_updated_at,
+    up.presence_session_id
+  FROM public.user_profiles up
+  WHERE up.active_peer_id = p_peer_id
+  ORDER BY up.presence_updated_at DESC NULLS LAST
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.resolve_peer_presence_by_peer_id(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.resolve_peer_presence_by_peer_id(TEXT) TO authenticated;
+
+-- Clear presence only if caller still owns the active presence session.
+CREATE OR REPLACE FUNCTION public.clear_presence_if_session(p_session_id UUID)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  updated_rows INTEGER;
+BEGIN
+  UPDATE public.user_profiles
+  SET
+    active_peer_id = NULL,
+    presence_mode = 'idle',
+    presence_updated_at = NOW(),
+    presence_session_id = NULL
+  WHERE user_id = auth.uid()
+    AND presence_session_id = p_session_id;
+
+  GET DIAGNOSTICS updated_rows = ROW_COUNT;
+  RETURN updated_rows > 0;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.clear_presence_if_session(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.clear_presence_if_session(UUID) TO authenticated;
+
+-- Harden legacy environments where peer_discovery was created as a table.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relname = 'peer_discovery'
+      AND c.relkind = 'v'
+  ) THEN
+    EXECUTE 'DROP VIEW public.peer_discovery';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relname = 'peer_discovery'
+      AND c.relkind = 'r'
+  ) THEN
+    EXECUTE 'ALTER TABLE public.peer_discovery ENABLE ROW LEVEL SECURITY';
+
+    IF NOT EXISTS (
+      SELECT 1
+      FROM pg_policies
+      WHERE schemaname = 'public'
+        AND tablename = 'peer_discovery'
+        AND policyname = 'Authenticated can read peer discovery'
+    ) THEN
+      EXECUTE '
+        CREATE POLICY "Authenticated can read peer discovery"
+        ON public.peer_discovery
+        FOR SELECT
+        TO authenticated
+        USING (true)
+      ';
+    END IF;
+  END IF;
+END;
+$$;
 
 CREATE OR REPLACE FUNCTION public.update_user_profile_updated_at()
 RETURNS TRIGGER AS $$
@@ -367,6 +561,430 @@ GRANT SELECT ON public.account_deletions TO authenticated;
 
 COMMENT ON TABLE public.account_deletions IS
   'GDPR Article 17 compliance log. Records when accounts are deleted and by whom.';
+
+
+-- ─────────────────────────────────────────────────────────────
+-- 9. SAVED PEERS
+-- ─────────────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS public.saved_peers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  peer_user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  last_known_peer_id TEXT,
+  last_known_mode TEXT,
+  saved_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT saved_peers_user_peer_unique UNIQUE (user_id, peer_user_id),
+  CONSTRAINT saved_peers_not_self CHECK (user_id <> peer_user_id),
+  CONSTRAINT saved_peers_mode_check CHECK (
+    last_known_mode IS NULL OR last_known_mode IN ('idle', 'send', 'receive', 'busy')
+  )
+);
+
+CREATE INDEX IF NOT EXISTS saved_peers_user_id_idx
+  ON public.saved_peers(user_id, updated_at DESC);
+
+ALTER TABLE public.saved_peers ENABLE ROW LEVEL SECURITY;
+
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE tablename = 'saved_peers' AND policyname = 'Users can view own saved peers'
+  ) THEN
+    CREATE POLICY "Users can view own saved peers"
+      ON public.saved_peers FOR SELECT
+      USING (auth.uid() = user_id);
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE tablename = 'saved_peers' AND policyname = 'Users can insert own saved peers'
+  ) THEN
+    CREATE POLICY "Users can insert own saved peers"
+      ON public.saved_peers FOR INSERT
+      WITH CHECK (auth.uid() = user_id);
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE tablename = 'saved_peers' AND policyname = 'Users can update own saved peers'
+  ) THEN
+    CREATE POLICY "Users can update own saved peers"
+      ON public.saved_peers FOR UPDATE
+      USING (auth.uid() = user_id)
+      WITH CHECK (auth.uid() = user_id);
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE tablename = 'saved_peers' AND policyname = 'Users can delete own saved peers'
+  ) THEN
+    CREATE POLICY "Users can delete own saved peers"
+      ON public.saved_peers FOR DELETE
+      USING (auth.uid() = user_id);
+  END IF;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.saved_peers_set_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS saved_peers_set_updated_at ON public.saved_peers;
+CREATE TRIGGER saved_peers_set_updated_at
+  BEFORE UPDATE ON public.saved_peers
+  FOR EACH ROW EXECUTE FUNCTION public.saved_peers_set_updated_at();
+
+CREATE OR REPLACE FUNCTION public.upsert_saved_peer(
+  p_peer_user_id UUID,
+  p_last_known_peer_id TEXT DEFAULT NULL,
+  p_last_known_mode TEXT DEFAULT NULL
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  INSERT INTO public.saved_peers (
+    user_id,
+    peer_user_id,
+    last_known_peer_id,
+    last_known_mode,
+    saved_at,
+    updated_at
+  )
+  VALUES (
+    auth.uid(),
+    p_peer_user_id,
+    NULLIF(TRIM(p_last_known_peer_id), ''),
+    CASE
+      WHEN p_last_known_mode IS NULL THEN NULL
+      WHEN TRIM(p_last_known_mode) = '' THEN NULL
+      ELSE LOWER(TRIM(p_last_known_mode))
+    END,
+    NOW(),
+    NOW()
+  )
+  ON CONFLICT (user_id, peer_user_id)
+  DO UPDATE SET
+    last_known_peer_id = EXCLUDED.last_known_peer_id,
+    last_known_mode = EXCLUDED.last_known_mode,
+    saved_at = NOW(),
+    updated_at = NOW();
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_saved_peers()
+RETURNS TABLE(
+  peer_user_id UUID,
+  peer_display_name TEXT,
+  last_known_peer_id TEXT,
+  last_known_mode TEXT,
+  saved_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    sp.peer_user_id,
+    NULLIF(TRIM(up.display_name), '') AS peer_display_name,
+    sp.last_known_peer_id,
+    sp.last_known_mode,
+    sp.saved_at,
+    sp.updated_at
+  FROM public.saved_peers sp
+  LEFT JOIN public.user_profiles up ON up.user_id = sp.peer_user_id
+  WHERE sp.user_id = auth.uid()
+  ORDER BY sp.updated_at DESC;
+$$;
+
+CREATE OR REPLACE FUNCTION public.delete_saved_peer(p_peer_user_id UUID)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  deleted_rows INTEGER;
+BEGIN
+  DELETE FROM public.saved_peers
+  WHERE user_id = auth.uid()
+    AND peer_user_id = p_peer_user_id;
+
+  GET DIAGNOSTICS deleted_rows = ROW_COUNT;
+  RETURN deleted_rows > 0;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.clear_saved_peers()
+RETURNS VOID
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  DELETE FROM public.saved_peers
+  WHERE user_id = auth.uid();
+$$;
+
+REVOKE ALL ON TABLE public.saved_peers FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.saved_peers TO authenticated;
+
+REVOKE ALL ON FUNCTION public.upsert_saved_peer(UUID, TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.get_saved_peers() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.delete_saved_peer(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.clear_saved_peers() FROM PUBLIC;
+
+GRANT EXECUTE ON FUNCTION public.upsert_saved_peer(UUID, TEXT, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_saved_peers() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.delete_saved_peer(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.clear_saved_peers() TO authenticated;
+
+
+-- ─────────────────────────────────────────────────────────────
+-- 10. RECEIVE REQUESTS
+-- ─────────────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS public.receive_requests (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  requester_user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  target_user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected', 'expired', 'cancelled')),
+  message TEXT,
+  requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  responded_at TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '10 minutes'),
+  CONSTRAINT receive_requests_not_self CHECK (requester_user_id <> target_user_id)
+);
+
+CREATE INDEX IF NOT EXISTS receive_requests_target_pending_idx
+  ON public.receive_requests(target_user_id, requested_at DESC)
+  WHERE status = 'pending';
+
+CREATE INDEX IF NOT EXISTS receive_requests_requester_idx
+  ON public.receive_requests(requester_user_id, requested_at DESC);
+
+ALTER TABLE public.receive_requests ENABLE ROW LEVEL SECURITY;
+
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE tablename = 'receive_requests' AND policyname = 'Users can view related receive requests'
+  ) THEN
+    CREATE POLICY "Users can view related receive requests"
+      ON public.receive_requests FOR SELECT
+      USING (auth.uid() = requester_user_id OR auth.uid() = target_user_id);
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE tablename = 'receive_requests' AND policyname = 'Users can insert receive requests as requester'
+  ) THEN
+    CREATE POLICY "Users can insert receive requests as requester"
+      ON public.receive_requests FOR INSERT
+      WITH CHECK (auth.uid() = requester_user_id);
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE tablename = 'receive_requests' AND policyname = 'Targets can update pending receive requests'
+  ) THEN
+    CREATE POLICY "Targets can update pending receive requests"
+      ON public.receive_requests FOR UPDATE
+      USING (auth.uid() = target_user_id)
+      WITH CHECK (auth.uid() = target_user_id);
+  END IF;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.create_receive_request(
+  p_target_user_id UUID,
+  p_message TEXT DEFAULT NULL
+)
+RETURNS TABLE(
+  request_id UUID,
+  target_user_id UUID,
+  requested_at TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_requester_user_id UUID := auth.uid();
+  existing_request_id UUID;
+  existing_requested_at TIMESTAMPTZ;
+  existing_expires_at TIMESTAMPTZ;
+BEGIN
+  IF v_requester_user_id IS NULL THEN
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_target_user_id IS NULL THEN
+    RAISE EXCEPTION 'Target user ID is required' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_requester_user_id = p_target_user_id THEN
+    RAISE EXCEPTION 'Cannot request yourself' USING ERRCODE = '22023';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM auth.users u
+    WHERE u.id = p_target_user_id
+  ) THEN
+    RAISE EXCEPTION 'Target user not found' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT rr.id, rr.requested_at, rr.expires_at
+  INTO existing_request_id, existing_requested_at, existing_expires_at
+  FROM public.receive_requests rr
+  WHERE rr.requester_user_id = v_requester_user_id
+    AND rr.target_user_id = p_target_user_id
+    AND rr.status = 'pending'
+    AND rr.expires_at > NOW()
+  ORDER BY rr.requested_at DESC
+  LIMIT 1;
+
+  IF existing_request_id IS NOT NULL THEN
+    RETURN QUERY
+    SELECT existing_request_id, p_target_user_id, existing_requested_at, existing_expires_at;
+    RETURN;
+  END IF;
+
+  RETURN QUERY
+  INSERT INTO public.receive_requests (
+    requester_user_id,
+    target_user_id,
+    status,
+    message,
+    requested_at,
+    expires_at
+  )
+  VALUES (
+    v_requester_user_id,
+    p_target_user_id,
+    'pending',
+    NULLIF(TRIM(p_message), ''),
+    NOW(),
+    NOW() + INTERVAL '10 minutes'
+  )
+  RETURNING
+    public.receive_requests.id AS request_id,
+    public.receive_requests.target_user_id AS target_user_id,
+    public.receive_requests.requested_at AS requested_at,
+    public.receive_requests.expires_at AS expires_at;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.respond_receive_request(
+  p_request_id UUID,
+  p_accept BOOLEAN
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  updated_rows INTEGER;
+BEGIN
+  UPDATE public.receive_requests
+  SET
+    status = CASE WHEN p_accept THEN 'accepted' ELSE 'rejected' END,
+    responded_at = NOW()
+  WHERE id = p_request_id
+    AND target_user_id = auth.uid()
+    AND status = 'pending'
+    AND expires_at > NOW();
+
+  GET DIAGNOSTICS updated_rows = ROW_COUNT;
+  RETURN updated_rows > 0;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_pending_receive_requests()
+RETURNS TABLE(
+  id UUID,
+  requester_user_id UUID,
+  requester_display_name TEXT,
+  message TEXT,
+  requested_at TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    rr.id,
+    rr.requester_user_id,
+    COALESCE(NULLIF(TRIM(up.display_name), ''), 'Unknown sender') AS requester_display_name,
+    rr.message,
+    rr.requested_at,
+    rr.expires_at
+  FROM public.receive_requests rr
+  LEFT JOIN public.user_profiles up ON up.user_id = rr.requester_user_id
+  WHERE rr.target_user_id = auth.uid()
+    AND rr.status = 'pending'
+    AND rr.expires_at > NOW()
+  ORDER BY rr.requested_at DESC;
+$$;
+
+CREATE OR REPLACE FUNCTION public.cleanup_expired_receive_requests()
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  updated_rows INTEGER;
+BEGIN
+  UPDATE public.receive_requests
+  SET status = 'expired', responded_at = NOW()
+  WHERE status = 'pending'
+    AND expires_at <= NOW();
+
+  GET DIAGNOSTICS updated_rows = ROW_COUNT;
+  RETURN updated_rows;
+END;
+$$;
+
+REVOKE ALL ON TABLE public.receive_requests FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.receive_requests TO authenticated;
+
+REVOKE ALL ON FUNCTION public.create_receive_request(UUID, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.respond_receive_request(UUID, BOOLEAN) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.get_pending_receive_requests() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.cleanup_expired_receive_requests() FROM PUBLIC;
+
+GRANT EXECUTE ON FUNCTION public.create_receive_request(UUID, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.respond_receive_request(UUID, BOOLEAN) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_pending_receive_requests() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.cleanup_expired_receive_requests() TO authenticated;
+
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND tablename = 'receive_requests'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.receive_requests;
+  END IF;
+END $$;
 
 -- ==== DONE! ====
 SELECT 'Database reset and complete schema redeployment successful!' as status;

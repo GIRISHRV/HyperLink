@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useTranslations } from "next-intl";
 import { logger } from "@repo/utils";
 import AppHeader from "@/components/app-header";
 import { transferMetrics } from "@/lib/monitoring/transfer-metrics";
@@ -47,6 +48,7 @@ interface Incident {
 }
 
 export default function StatusPage() {
+  const t = useTranslations("status");
   const [health, setHealth] = useState<HealthData | null>(null);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -372,36 +374,39 @@ export default function StatusPage() {
   const serviceComponents = getServiceComponents();
 
   return (
-    <div className="bg-transparent min-h-screen text-background-dark dark:text-white overflow-x-hidden font-display flex flex-col">
+    <div
+      className="bg-transparent min-h-screen text-background-dark dark:text-white overflow-x-hidden font-display flex flex-col"
+      data-testid="status-page"
+    >
       <AppHeader variant="landing" />
 
       {/* Main Content */}
-      <main className="flex-grow p-6 py-12">
+      <main className="flex-grow p-6 py-12" data-testid="status-main">
         <div className="w-full max-w-[1400px] mx-auto">
           {/* Title Section */}
           <div className="mb-12 text-center">
             <div className="flex items-center justify-center gap-2 mb-4">
               <div className="h-1 w-12 bg-bauhaus-red"></div>
               <span className="text-xs font-bold uppercase tracking-widest text-gray-500">
-                System Monitor
+                {t("systemMonitor")}
               </span>
               <div className="h-1 w-12 bg-bauhaus-red"></div>
             </div>
             <h1 className="text-5xl md:text-7xl font-black leading-[0.9] tracking-tighter uppercase mb-4">
-              System{" "}
+              {t("system")}{" "}
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-bauhaus-blue to-primary">
-                Status
+                {t("statusWord")}
               </span>
             </h1>
             <p className="text-base md:text-lg font-medium text-gray-400 max-w-2xl mx-auto leading-relaxed">
-              Real-time monitoring of P2P infrastructure and services
+              {t("realTime")}
             </p>
 
             {/* Auto-refresh indicator & Manual refresh */}
             {!loading && (
               <div className="flex items-center justify-center gap-4 mt-6">
                 <div className="flex items-center gap-2 text-xs text-gray-500 font-mono">
-                  <span className="material-symbols-outlined text-sm">schedule</span>
+                  <span className="material-symbols-outlined text-sm">{"schedule"}</span>
                   {autoRefreshEnabled ? `Refreshing in ${countdown}s` : "Auto-refresh paused"}
                 </div>
                 <button
@@ -422,7 +427,7 @@ export default function StatusPage() {
                   disabled={loading}
                   className="flex items-center gap-2 px-4 py-2 bg-surface border border-subtle hover:border-primary text-white text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-50"
                 >
-                  <span className="material-symbols-outlined text-sm">refresh</span>
+                  <span className="material-symbols-outlined text-sm">{"refresh"}</span>
                   Refresh Now
                 </button>
               </div>
@@ -434,7 +439,7 @@ export default function StatusPage() {
             <div className="bg-surface border border-subtle p-16 text-center">
               <div className="inline-block size-16 border-4 border-primary border-t-transparent rounded-full animate-spin mb-6"></div>
               <p className="text-gray-400 font-mono text-sm uppercase tracking-wider">
-                Checking network status...
+                {t("checking")}
               </p>
             </div>
           ) : error ? (
@@ -444,16 +449,14 @@ export default function StatusPage() {
                 <div className="flex items-center gap-4">
                   <div className="w-16 h-16 bg-bauhaus-red/20 border border-bauhaus-red/30 flex items-center justify-center shrink-0">
                     <span className="material-symbols-outlined text-bauhaus-red text-3xl">
-                      error
+                      {"error"}
                     </span>
                   </div>
                   <div>
                     <h3 className="text-2xl font-black uppercase tracking-tight text-white mb-1">
-                      System Offline
+                      {t("systemOffline")}
                     </h3>
-                    <p className="text-gray-400 text-sm font-mono">
-                      Unable to connect to signaling server
-                    </p>
+                    <p className="text-gray-400 text-sm font-mono">{t("unableToConnect")}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3 px-6 py-3 bg-bauhaus-red/20 border border-bauhaus-red/30">
@@ -461,7 +464,7 @@ export default function StatusPage() {
                     <span className="relative inline-flex rounded-full h-3 w-3 bg-bauhaus-red"></span>
                   </div>
                   <span className="text-bauhaus-red font-black uppercase text-sm tracking-wider">
-                    Offline
+                    {t("offline")}
                   </span>
                 </div>
               </div>
@@ -474,21 +477,24 @@ export default function StatusPage() {
                   <div className="flex items-center gap-4">
                     <div className="w-14 h-14 bg-green-500/20 border border-green-500/30 flex items-center justify-center shrink-0">
                       <span className="material-symbols-outlined text-green-500 text-2xl">
-                        check_circle
+                        {"check_circle"}
                       </span>
                     </div>
                     <div>
                       <h3 className="text-xl lg:text-2xl font-black uppercase tracking-tight text-white mb-1">
-                        All Systems Operational
+                        {t("allSystemsOperational")}
                       </h3>
                       <p className="text-gray-400 text-xs font-mono">
-                        Last checked: {new Date(health.timestamp).toLocaleString()}
+                        {t("lastChecked")}
+                        {new Date(health.timestamp).toLocaleString()}
                       </p>
 
                       {/* Historical Status Dots */}
                       {healthHistory.length > 0 && (
                         <div className="flex items-center gap-2 mt-2">
-                          <span className="text-xs text-gray-500 font-mono">History:</span>
+                          <span className="text-xs text-gray-500 font-mono">
+                            {t("historyWord")}
+                          </span>
                           <div className="flex items-center gap-1">
                             {healthHistory.map((check, idx) => (
                               <div
@@ -508,7 +514,7 @@ export default function StatusPage() {
                       <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
                     </div>
                     <span className="text-green-400 font-black uppercase text-xs tracking-wider">
-                      Online
+                      {t("online")}
                     </span>
                   </div>
                 </div>
@@ -522,7 +528,7 @@ export default function StatusPage() {
                   <div className="bg-surface border border-subtle p-6">
                     <h3 className="text-base font-black uppercase tracking-tight text-white mb-4 flex items-center gap-2">
                       <span className="material-symbols-outlined text-primary text-lg">
-                        dashboard
+                        {"dashboard"}
                       </span>
                       Service Components
                     </h3>
@@ -549,7 +555,9 @@ export default function StatusPage() {
                             dot: "bg-bauhaus-red",
                           },
                         };
-                        const colors = statusColors[component.status];
+                        const statusKey = component.status as keyof typeof statusColors;
+                        const colors =
+                          statusKey in statusColors ? statusColors[statusKey] : statusColors.down;
 
                         return (
                           <div
@@ -586,7 +594,7 @@ export default function StatusPage() {
                     <div className="bg-surface border border-subtle p-6">
                       <h3 className="text-base font-black uppercase tracking-tight text-white mb-4 flex items-center gap-2">
                         <span className="material-symbols-outlined text-bauhaus-yellow text-lg">
-                          web
+                          {"web"}
                         </span>
                         Browser Compatibility
                       </h3>
@@ -628,7 +636,7 @@ export default function StatusPage() {
                       {(!browserCompat.webrtc || !browserCompat.secureContext) && (
                         <div className="mt-3 bg-bauhaus-red/10 border border-bauhaus-red/30 p-3 flex items-start gap-2">
                           <span className="material-symbols-outlined text-bauhaus-red text-sm shrink-0">
-                            warning
+                            {"warning"}
                           </span>
                           <p className="text-xs text-gray-300 font-mono">
                             {!browserCompat.webrtc && "WebRTC not supported. "}
@@ -644,7 +652,7 @@ export default function StatusPage() {
                           disabled={testingConnection}
                           className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-bauhaus-blue/20 border border-bauhaus-blue/30 hover:bg-bauhaus-blue/30 text-bauhaus-blue text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-50"
                         >
-                          <span className="material-symbols-outlined text-sm">speed</span>
+                          <span className="material-symbols-outlined text-sm">{"speed"}</span>
                           {testingConnection ? "Testing..." : "Test Connection"}
                         </button>
 
@@ -666,7 +674,7 @@ export default function StatusPage() {
                   <div className="bg-surface border border-subtle p-4">
                     <h3 className="text-sm font-black uppercase tracking-tight text-white mb-3 flex items-center gap-2">
                       <span className="material-symbols-outlined text-bauhaus-blue text-base">
-                        group
+                        {"group"}
                       </span>
                       Live Activity
                     </h3>
@@ -676,14 +684,18 @@ export default function StatusPage() {
                         <div className="text-3xl font-black text-bauhaus-blue mb-1">
                           {health.peers || 0}
                         </div>
-                        <div className="text-xs text-gray-400 uppercase font-bold">Peers</div>
+                        <div className="text-xs text-gray-400 uppercase font-bold">
+                          {t("peersWord")}
+                        </div>
                       </div>
 
                       <div className="bg-primary/10 border border-primary/30 p-3 text-center">
                         <div className="text-3xl font-black text-primary mb-1">
                           {Math.floor((health.peers || 0) / 2)}
                         </div>
-                        <div className="text-xs text-gray-400 uppercase font-bold">Transfers</div>
+                        <div className="text-xs text-gray-400 uppercase font-bold">
+                          {t("transfersWord")}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -692,7 +704,7 @@ export default function StatusPage() {
                   <div className="bg-surface border border-subtle p-4">
                     <h3 className="text-sm font-black uppercase tracking-tight text-white mb-3 flex items-center gap-2">
                       <span className="material-symbols-outlined text-green-500 text-base">
-                        dns
+                        {"dns"}
                       </span>
                       Server
                     </h3>
@@ -700,7 +712,7 @@ export default function StatusPage() {
                     <div className="space-y-2">
                       <div className="bg-surface-inset border border-subtle p-2">
                         <div className="text-xs text-gray-500 uppercase font-bold mb-0.5">
-                          Uptime
+                          {t("uptime")}
                         </div>
                         <div className="text-sm font-bold text-white">
                           {formatUptime(health.uptime)}
@@ -709,7 +721,7 @@ export default function StatusPage() {
 
                       <div className="bg-surface-inset border border-subtle p-2">
                         <div className="text-xs text-gray-500 uppercase font-bold mb-0.5">
-                          Status
+                          {t("statusWord")}
                         </div>
                         <div className="text-sm font-bold text-green-500 uppercase">
                           {health.status}
@@ -721,7 +733,7 @@ export default function StatusPage() {
                         className={`${getResponseTimeStatus(responseTime).bg} border ${getResponseTimeStatus(responseTime).border} p-2`}
                       >
                         <div className="text-xs text-gray-500 uppercase font-bold mb-0.5">
-                          Latency
+                          {t("latency")}
                         </div>
                         <div className="flex items-baseline gap-1.5">
                           <div
@@ -746,7 +758,7 @@ export default function StatusPage() {
                 <div className="bg-surface border border-subtle p-6">
                   <h3 className="text-base font-black uppercase tracking-tight text-white mb-4 flex items-center gap-2">
                     <span className="material-symbols-outlined text-bauhaus-yellow text-lg">
-                      history
+                      {"history"}
                     </span>
                     Recent Incidents
                   </h3>
@@ -773,7 +785,9 @@ export default function StatusPage() {
                           icon: "error",
                         },
                       };
-                      const colors = severityColors[incident.severity];
+                      const sevKey = incident.severity as keyof typeof severityColors;
+                      const colors =
+                        sevKey in severityColors ? severityColors[sevKey] : severityColors.minor;
 
                       const statusColors = {
                         investigating: "text-bauhaus-red",
@@ -797,7 +811,7 @@ export default function StatusPage() {
                               <div className="flex items-start justify-between gap-2 mb-1">
                                 <h4 className="text-white font-bold text-sm">{incident.title}</h4>
                                 <span
-                                  className={`${statusColors[incident.status]} text-xs font-bold uppercase shrink-0`}
+                                  className={`${incident.status === "investigating" ? statusColors.investigating : incident.status === "identified" ? statusColors.identified : incident.status === "monitoring" ? statusColors.monitoring : incident.status === "resolved" ? statusColors.resolved : statusColors.investigating} text-xs font-bold uppercase shrink-0`}
                                 >
                                   {incident.status}
                                 </span>
@@ -807,7 +821,8 @@ export default function StatusPage() {
                                 <span>{new Date(incident.started_at).toLocaleDateString()}</span>
                                 {incident.resolved_at && (
                                   <span className="text-green-500">
-                                    Resolved: {new Date(incident.resolved_at).toLocaleDateString()}
+                                    {t("resolvedWord")}
+                                    {new Date(incident.resolved_at).toLocaleDateString()}
                                   </span>
                                 )}
                               </div>
@@ -825,31 +840,28 @@ export default function StatusPage() {
                 <div className="bg-bauhaus-blue/5 border border-bauhaus-blue/20 p-4">
                   <div className="flex items-start gap-3">
                     <span className="material-symbols-outlined text-bauhaus-blue text-xl shrink-0">
-                      info
+                      {"info"}
                     </span>
                     <div>
                       <p className="text-xs text-gray-300 leading-relaxed font-medium mb-1">
-                        <span className="font-bold text-white">Privacy First:</span> Zero-knowledge
-                        architecture.
+                        <span className="font-bold text-white">{t("privacyFirst")}</span>{" "}
+                        Zero-knowledge architecture.
                       </p>
-                      <p className="text-xs text-gray-400 font-mono">
-                        Signaling server only coordinates connections. Files transfer peer-to-peer
-                        with E2E encryption.
-                      </p>
+                      <p className="text-xs text-gray-400 font-mono">{t("signalingDesc")}</p>
                     </div>
                   </div>
                 </div>
 
                 <div className="bg-surface border border-subtle p-4">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">
-                    Quick Links
+                    {t("quickLinks")}
                   </h3>
                   <div className="flex flex-wrap gap-2">
                     <a
                       href="/about"
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-surface-inset border border-subtle hover:border-bauhaus-blue text-white text-xs font-bold uppercase tracking-wider transition-colors"
                     >
-                      <span className="material-symbols-outlined text-xs">info</span>
+                      <span className="material-symbols-outlined text-xs">{"info"}</span>
                       Docs
                     </a>
                     <a
@@ -858,14 +870,14 @@ export default function StatusPage() {
                       rel="noopener noreferrer"
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-surface-inset border border-subtle hover:border-bauhaus-red text-white text-xs font-bold uppercase tracking-wider transition-colors"
                     >
-                      <span className="material-symbols-outlined text-xs">bug_report</span>
+                      <span className="material-symbols-outlined text-xs">{"bug_report"}</span>
                       Report
                     </a>
                     <a
                       href="mailto:girish29052005@gmail.com"
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-surface-inset border border-subtle hover:border-primary text-white text-xs font-bold uppercase tracking-wider transition-colors"
                     >
-                      <span className="material-symbols-outlined text-xs">support_agent</span>
+                      <span className="material-symbols-outlined text-xs">{"support_agent"}</span>
                       Support
                     </a>
                   </div>
@@ -877,13 +889,13 @@ export default function StatusPage() {
           {/* Local WebRTC Metrics Dashboard */}
           <div className="bg-surface border border-subtle p-6 mt-6">
             <h3 className="text-base font-black uppercase tracking-tight text-white mb-4 flex items-center gap-2">
-              <span className="material-symbols-outlined text-primary text-lg">monitoring</span>
+              <span className="material-symbols-outlined text-primary text-lg">{"monitoring"}</span>
               Client Transfer Diagnostics
             </h3>
 
             {localMetrics.length === 0 ? (
               <div className="text-sm text-gray-500 font-mono italic">
-                No transfers recorded in this session.
+                {t("noTransfersRecorded")}
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -899,12 +911,13 @@ export default function StatusPage() {
 
                   return (
                     <div key={m.transferId} className="bg-surface-inset border border-subtle p-4">
-                      <div className="flex justify-between items-start mb-2">
+                      <div className="flex justify-between items-start gap-2 mb-2">
                         <span
-                          className="text-xs font-bold uppercase text-white truncate max-w-[200px]"
+                          className="text-xs font-bold uppercase text-white min-w-0 max-w-[220px] break-all"
                           title={m.transferId}
                         >
-                          ID: {m.transferId.split("-")[0]}...
+                          {t("idLabel")}
+                          {m.transferId.split("-")[0]}...
                         </span>
                         <span
                           className={`text-xs font-bold uppercase ${m.endTime ? "text-green-500" : "text-bauhaus-yellow"}`}
@@ -915,31 +928,31 @@ export default function StatusPage() {
 
                       <div className="grid grid-cols-2 gap-2 mt-3 text-xs font-mono text-gray-400">
                         <div>
-                          Connection:{" "}
+                          {t("connectionLabel")}{" "}
                           <span className="text-white font-bold">
                             {m.connectionType.toUpperCase()}
                           </span>
                         </div>
                         <div>
-                          Speed:{" "}
+                          {t("speedLabel")}{" "}
                           <span className="text-white font-bold">
                             {speedMbps} {m.finalSpeed ? "Mbps" : ""}
                           </span>
                         </div>
                         <div>
-                          Avg RTT:{" "}
+                          {t("avgRttLabel")}{" "}
                           <span className="text-white font-bold">
                             {avgRtt > 0 ? `${Math.round(avgRtt)}ms` : "---"}
                           </span>
                         </div>
                         <div>
-                          Transferred:{" "}
+                          {t("transferredLabel")}{" "}
                           <span className="text-white font-bold">
                             {((m.bytesTransferred / m.fileSize) * 100).toFixed(1)}%
                           </span>
                         </div>
                         <div>
-                          Errors:{" "}
+                          {t("errorsLabel")}{" "}
                           <span
                             className={
                               m.errorCount > 0
@@ -951,7 +964,8 @@ export default function StatusPage() {
                           </span>
                         </div>
                         <div>
-                          Pauses: <span className="text-white font-bold">{m.pauseCount}</span>
+                          {t("pausesLabel")}
+                          <span className="text-white font-bold">{m.pauseCount}</span>
                         </div>
                       </div>
                     </div>

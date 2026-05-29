@@ -1,5 +1,6 @@
 "use client";
 import React from "react";
+import { useTranslations } from "next-intl";
 
 import { formatFileSize, formatTime } from "@repo/utils";
 import { ProgressBar } from "@/components/progress-bar";
@@ -19,6 +20,7 @@ interface TransferProgressPanelProps {
   direction: "uplink" | "downlink";
   chunkSize?: number;
   windowSize?: number;
+  useStickyControlsMobile?: boolean;
 }
 
 export default function TransferProgressPanel({
@@ -35,7 +37,9 @@ export default function TransferProgressPanel({
   isWakeLockActive,
   chunkSize,
   windowSize,
+  useStickyControlsMobile = false,
 }: TransferProgressPanelProps) {
+  const t = useTranslations("common");
   const isUplink = direction === "uplink";
   const [showDetails, setShowDetails] = React.useState(false);
 
@@ -71,7 +75,7 @@ export default function TransferProgressPanel({
               {isUplink ? "Connected to Receiver" : "Connected to Sender"}
             </p>
             <p className="text-white font-bold font-mono text-sm tracking-tight">
-              Connection: {peerId.slice(0, 8)}...{peerId.slice(-4)}
+              {t("connectionLabel")} {peerId.slice(0, 8)}...{peerId.slice(-4)}
             </p>
           </div>
         </div>
@@ -84,18 +88,18 @@ export default function TransferProgressPanel({
       {isWakeLockActive && (
         <div className="bg-amber-500/10 border-l-4 border-amber-500 p-3 flex items-center justify-between z-10 animate-in fade-in slide-in-from-left-2">
           <div className="flex items-center gap-3">
-            <span className="material-symbols-outlined text-amber-500 animate-pulse">coffee</span>
+            <span className="material-symbols-outlined text-amber-500 animate-pulse">
+              {"coffee"}
+            </span>
             <div>
               <p className="text-amber-500 text-[10px] font-bold uppercase tracking-widest">
-                System Stay-Awake Active
+                {t("systemStayAwake")}
               </p>
-              <p className="text-white/60 text-[10px] font-mono">
-                Screen will remain on until transfer completes
-              </p>
+              <p className="text-white/60 text-[10px] font-mono">{t("screenRemainOn")}</p>
             </div>
           </div>
           <div className="px-2 py-0.5 bg-amber-500 text-black text-[10px] font-black uppercase tracking-tighter rounded-sm">
-            Active
+            {t("activeWord")}
           </div>
         </div>
       )}
@@ -104,12 +108,14 @@ export default function TransferProgressPanel({
       <div className="bg-surface-inset/90 backdrop-blur-sm p-6 border border-subtle-bauhaus flex-1 flex flex-col gap-6 relative overflow-hidden group">
         <div className="absolute inset-0 bg-[radial-gradient(#3a3827_1px,transparent_1px)] [background-size:16px_16px] opacity-20" />
 
-        <div className="flex justify-between items-start z-10">
-          <div>
+        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3 z-10 min-w-0">
+          <div className="min-w-0">
             <h3 className="text-white font-black uppercase text-xl tracking-tighter">
               {isUplink ? "Sending File" : "Receiving File"}
             </h3>
-            <p className="text-muted text-xs font-mono mt-1 truncate max-w-xs">{fileName}</p>
+            <p className="text-muted text-xs font-mono mt-1 break-words [overflow-wrap:anywhere]">
+              {fileName}
+            </p>
           </div>
           <div className="text-right">
             <span
@@ -120,7 +126,9 @@ export default function TransferProgressPanel({
             >
               {percentage.toFixed(0)}%
             </span>
-            <span className="text-white/30 text-xs uppercase tracking-wider">Progress</span>
+            <span className="text-white/30 text-xs uppercase tracking-wider">
+              {t("progressWord")}
+            </span>
           </div>
         </div>
 
@@ -128,7 +136,7 @@ export default function TransferProgressPanel({
         {turbo && (
           <div className="flex items-center gap-2 px-3 py-1 bg-white/5 border border-white/10 w-fit rounded-full -mt-2 animate-in fade-in slide-in-from-top-1">
             <span className={`material-symbols-outlined text-sm ${turbo.color} animate-pulse`}>
-              rocket_launch
+              {"rocket_launch"}
             </span>
             <span className={`text-[10px] font-black uppercase tracking-tighter ${turbo.color}`}>
               {turbo.label}
@@ -149,7 +157,13 @@ export default function TransferProgressPanel({
           timeRemaining={timeRemaining}
         />
 
-        <div className="grid grid-cols-2 gap-3 mt-auto z-10">
+        <div
+          className={`gap-3 mt-auto z-10 ${
+            useStickyControlsMobile
+              ? "hidden md:grid md:grid-cols-2"
+              : "grid grid-cols-1 sm:grid-cols-2"
+          }`}
+        >
           <button
             onClick={onPauseResume}
             disabled={isPaused && pausedBy === "remote"}
@@ -162,7 +176,7 @@ export default function TransferProgressPanel({
             }`}
           >
             {isPaused && pausedBy === "remote" ? (
-              <span className="material-symbols-outlined !text-[18px]">pause_circle</span>
+              <span className="material-symbols-outlined !text-[18px]">{"pause_circle"}</span>
             ) : (
               <span className="material-symbols-outlined !text-[18px]">
                 {isPaused ? "play_arrow" : "pause"}
@@ -178,7 +192,7 @@ export default function TransferProgressPanel({
             onClick={onCancel}
             className="h-12 bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20 hover:border-red-500/50 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
           >
-            <span className="material-symbols-outlined !text-[18px]">block</span>
+            <span className="material-symbols-outlined !text-[18px]">{"block"}</span>
             Cancel Transfer
           </button>
         </div>
@@ -196,30 +210,30 @@ export default function TransferProgressPanel({
           </button>
 
           {showDetails && (
-            <div className="mt-3 grid grid-cols-2 gap-4 p-4 bg-black/40 border border-white/5 rounded-sm animate-in fade-in slide-in-from-top-2">
+            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-black/40 border border-white/5 rounded-sm animate-in fade-in slide-in-from-top-2">
               <div className="space-y-1">
                 <p className="text-[9px] font-bold text-white/20 uppercase tracking-widest">
-                  Pipe Capacity
+                  {t("pipeCapacity")}
                 </p>
                 <p className="text-xs font-mono text-primary">{formatFileSize(chunkSize || 0)}</p>
               </div>
               <div className="space-y-1">
                 <p className="text-[9px] font-bold text-white/20 uppercase tracking-widest">
-                  Congestion Window
+                  {t("congestionWindow")}
                 </p>
                 <p className="text-xs font-mono text-blue-400">{windowSize || 0} chunks</p>
               </div>
               <div className="space-y-1">
                 <p className="text-[9px] font-bold text-white/20 uppercase tracking-widest">
-                  Protocol
+                  {t("protocolWord")}
                 </p>
-                <p className="text-xs font-mono text-white/60">WebRTC/SCTP</p>
+                <p className="text-xs font-mono text-white/60">{t("webrtcSctp")}</p>
               </div>
               <div className="space-y-1">
                 <p className="text-[9px] font-bold text-white/20 uppercase tracking-widest">
-                  Encapsulation
+                  {t("encapsulation")}
                 </p>
-                <p className="text-xs font-mono text-white/60">AES-GCM-256</p>
+                <p className="text-xs font-mono text-white/60">{t("aesGcm256")}</p>
               </div>
             </div>
           )}

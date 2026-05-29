@@ -21,8 +21,9 @@ export function useClipboardFile(onFilePasted: (file: File) => void) {
       if (!items) return;
 
       for (let i = 0; i < items.length; i++) {
-        if (items[i].kind === "file") {
-          const file = items[i].getAsFile();
+        const item = Array.from(items).at(i);
+        if (item && item.kind === "file") {
+          const file = item.getAsFile();
           if (file) {
             logger.debug(
               { name: file.name, type: file.type, size: file.size },

@@ -3,13 +3,6 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import KeyboardShortcutsModal from "@/components/keyboard-shortcuts-modal";
 
-vi.mock("@/lib/hooks/use-modal-accessibility", () => ({
-  useModalAccessibility: () => ({
-    modalRef: { current: null },
-    handleKeyDown: vi.fn(),
-  }),
-}));
-
 describe("KeyboardShortcutsModal", () => {
   const onClose = vi.fn();
 
@@ -33,6 +26,10 @@ describe("KeyboardShortcutsModal", () => {
     expect(screen.getByText(/new transfer/i)).toBeTruthy();
     expect(screen.getByText(/view history/i)).toBeTruthy();
     expect(screen.getByText(/receive files/i)).toBeTruthy();
+    expect(screen.getByText(/open dashboard/i)).toBeTruthy();
+    expect(screen.getByText(/open saved peers/i)).toBeTruthy();
+    expect(screen.getByText(/open status/i)).toBeTruthy();
+    expect(screen.getByText(/open command palette/i)).toBeTruthy();
     expect(screen.getByText(/show shortcuts/i)).toBeTruthy();
     expect(screen.getByText(/close modal/i)).toBeTruthy();
   });
@@ -59,8 +56,8 @@ describe("KeyboardShortcutsModal", () => {
   it("calls onClose when backdrop is clicked", () => {
     render(<KeyboardShortcutsModal isOpen={true} onClose={onClose} />);
 
-    const dialog = screen.getByRole("dialog");
-    fireEvent.click(dialog);
+    const backdrop = screen.getByRole("button", { name: /close keyboard shortcuts dialog/i });
+    fireEvent.click(backdrop);
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -72,6 +69,9 @@ describe("KeyboardShortcutsModal", () => {
     expect(screen.getByText("Shift+F1")).toBeTruthy();
     expect(screen.getByText("Shift+F2")).toBeTruthy();
     expect(screen.getByText("Shift+F3")).toBeTruthy();
+    expect(screen.getByText("Shift+F4")).toBeTruthy();
+    expect(screen.getByText("Shift+F5")).toBeTruthy();
+    expect(screen.getByText("Shift+F6")).toBeTruthy();
     expect(screen.getByText("/")).toBeTruthy();
     expect(screen.getByText("Esc")).toBeTruthy();
   });

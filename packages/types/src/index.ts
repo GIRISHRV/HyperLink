@@ -84,6 +84,8 @@ export type PeerMessageType =
   | "transfer-complete"
   | "transfer-error"
   | "transfer-cancel"
+  | "transfer-ready"
+  | "transfer-commit"
   | "transfer-pause"
   | "transfer-resume"
   | "receiver-busy"
@@ -133,6 +135,8 @@ export interface FileOfferPayload {
   /** End-to-End Encryption */
   isEncrypted?: boolean; // True if file is password protected
   salt?: string; // Base64 encoded salt for PBKDF2
+  /** Optional SHA-256 hash (base64) of the file for end-to-end verification */
+  fileHash?: string;
 }
 
 /**

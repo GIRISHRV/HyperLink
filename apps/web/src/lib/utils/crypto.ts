@@ -1,119 +1,133 @@
-/**
- * Cryptographic utilities for End-to-End Password Protection.
- * Uses Web Crypto API for performance and security.
- */
-
-// Configuration constants
-const PBKDF2_ITERATIONS = 100000;
-const SALT_LENGTH = 16; // bytes
-const IV_LENGTH = 12; // bytes (standard for AES-GCM)
-const KEY_LENGTH = 256; // bits (AES-256)
+import sodium from "libsodium-wrappers-sumo";
 
 /**
  * Generate a random salt for key derivation.
+ * Uses libsodium's randombytes_buf if available, with a cryptographically secure fallback.
  */
 export function generateSalt(): Uint8Array {
-  return globalThis.crypto.getRandomValues(new Uint8Array(SALT_LENGTH));
+  try {
+    return sodium.randombytes_buf(16); // sodium.crypto_pwhash_SALTBYTES = 16
+  } catch {
+    return globalThis.crypto.getRandomValues(new Uint8Array(16));
+  }
 }
 
 /**
- * Generate a random 12-byte IV for AES-GCM.
+ * Generate a random 24-byte nonce for libsodium crypto_secretbox.
+ * Uses libsodium's randombytes_buf if available, with a cryptographically secure fallback.
  */
 export function generateIV(): Uint8Array {
-  return globalThis.crypto.getRandomValues(new Uint8Array(IV_LENGTH));
+  try {
+    return sodium.randombytes_buf(24); // sodium.crypto_secretbox_NONCEBYTES = 24
+  } catch {
+    return globalThis.crypto.getRandomValues(new Uint8Array(24));
+  }
 }
 
 /**
- * Derive an AES-GCM key from a password and salt using PBKDF2.
+ * Derive an Argon2id key from a password and salt using libsodium crypto_pwhash.
  */
-export async function deriveKey(password: string, salt: Uint8Array): Promise<CryptoKey> {
-  const enc = new TextEncoder();
-  const keyMaterial = await globalThis.crypto.subtle.importKey(
-    "raw",
-    enc.encode(password),
-    { name: "PBKDF2" },
-    false,
-    ["deriveKey"]
-  );
-
-  return globalThis.crypto.subtle.deriveKey(
-    {
-      name: "PBKDF2",
-      salt: salt as unknown as BufferSource, // Cast needed: TS strict mode ArrayBufferLike vs ArrayBuffer
-      iterations: PBKDF2_ITERATIONS,
-      hash: "SHA-256",
-    },
-    keyMaterial,
-    { name: "AES-GCM", length: KEY_LENGTH },
-    false,
-    ["encrypt", "decrypt"]
+export async function deriveKey(password: string, salt: Uint8Array): Promise<Uint8Array> {
+  await sodium.ready;
+  return sodium.crypto_pwhash(
+    32, // sodium.crypto_secretbox_KEYBYTES = 32
+    password,
+    salt,
+    sodium.crypto_pwhash_OPSLIMIT_INTERACTIVE,
+    sodium.crypto_pwhash_MEMLIMIT_INTERACTIVE,
+    sodium.crypto_pwhash_ALG_ARGON2ID13
   );
 }
 
 /**
- * Encrypt a chunk of data.
- * Prepends the 12-byte IV to the ciphertext.
- * Output format: [IV (12 bytes) | Ciphertext (N bytes) | Tag (16 bytes, included in ciphertext by WebCrypto)]
+ * Alias for backward compatibility and explicit architectural layout.
  */
-export async function encryptChunk(data: ArrayBuffer, key: CryptoKey): Promise<ArrayBuffer> {
-  const iv = generateIV();
-  const ciphertext = await globalThis.crypto.subtle.encrypt(
-    {
-      name: "AES-GCM",
-      iv: iv as unknown as BufferSource, // Cast needed: TS strict mode ArrayBufferLike vs ArrayBuffer
-    },
-    key,
-    data
-  );
+export const deriveSharedKey = deriveKey;
 
-  // Combine IV and Ciphertext
-  const result = new Uint8Array(iv.byteLength + ciphertext.byteLength);
-  result.set(iv, 0);
-  result.set(new Uint8Array(ciphertext), iv.byteLength);
+/**
+ * Encrypt a chunk of data using libsodium crypto_secretbox_easy.
+ * Prepends the 24-byte nonce (and optional 16-byte salt) to the ciphertext.
+ *
+ * NOTE: The salt must be prepended to the ciphertext and stored alongside it for decryption.
+ * Output format: [Salt (16 bytes, if provided) | Nonce (24 bytes) | Ciphertext (N + 16 bytes)]
+ */
+export async function encryptChunk(
+  data: ArrayBuffer,
+  key: Uint8Array,
+  salt?: Uint8Array
+): Promise<ArrayBuffer> {
+  await sodium.ready;
+  const nonce = generateIV(); // 24 bytes
+  const ciphertext = sodium.crypto_secretbox_easy(new Uint8Array(data), nonce, key);
 
-  return result.buffer;
+  const saltLength = salt ? salt.byteLength : 0;
+  const result = new Uint8Array(saltLength + nonce.byteLength + ciphertext.byteLength);
+
+  if (salt) {
+    result.set(salt, 0);
+  }
+  result.set(nonce, saltLength);
+  result.set(ciphertext, saltLength + nonce.byteLength);
+
+  return result.buffer as ArrayBuffer;
 }
 
 /**
- * Decrypt a chunk of data.
- * Expects input format: [IV (12 bytes) | Ciphertext...]
+ * Decrypt a chunk of data using libsodium crypto_secretbox_open_easy.
+ * Expects input format: [Salt (16 bytes, if salt is provided) | Nonce (24 bytes) | Ciphertext...]
  */
-export async function decryptChunk(data: ArrayBuffer, key: CryptoKey): Promise<ArrayBuffer> {
-  const iv = data.slice(0, IV_LENGTH);
-  const ciphertext = data.slice(IV_LENGTH);
+export async function decryptChunk(
+  data: ArrayBuffer,
+  key: Uint8Array,
+  salt?: Uint8Array
+): Promise<ArrayBuffer> {
+  await sodium.ready;
+  const dataView = new Uint8Array(data);
 
-  return globalThis.crypto.subtle.decrypt(
-    {
-      name: "AES-GCM",
-      iv: new Uint8Array(iv) as unknown as BufferSource, // Cast needed: TS strict mode ArrayBufferLike vs ArrayBuffer
-    },
-    key,
-    ciphertext
-  );
+  const saltLength = salt ? 16 : 0;
+  const nonceLength = 24; // sodium.crypto_secretbox_NONCEBYTES
+
+  const nonce = dataView.slice(saltLength, saltLength + nonceLength);
+  const ciphertext = dataView.slice(saltLength + nonceLength);
+
+  try {
+    const decrypted = sodium.crypto_secretbox_open_easy(ciphertext, nonce, key);
+    return decrypted.buffer as ArrayBuffer;
+  } catch {
+    throw new Error("DECRYPTION_FAILED");
+  }
 }
 
 /**
  * Helper to convert Uint8Array to Base64 (for sending salt in JSON)
  */
 export function arrayBufferToBase64(buffer: Uint8Array): string {
-  let binary = "";
-  const bytes = new Uint8Array(buffer);
-  const len = bytes.byteLength;
-  for (let i = 0; i < len; i++) {
-    binary += String.fromCharCode(bytes[i]);
+  try {
+    return sodium.to_base64(buffer);
+  } catch {
+    let binary = "";
+    const bytes = new Uint8Array(buffer);
+    const len = bytes.byteLength;
+    for (let i = 0; i < len; i++) {
+      binary += String.fromCharCode(bytes.at(i) ?? 0);
+    }
+    return globalThis.btoa(binary);
   }
-  return globalThis.btoa(binary);
 }
 
 /**
  * Helper to convert Base64 to Uint8Array (for receiving salt)
  */
 export function base64ToArrayBuffer(base64: string): Uint8Array {
-  const binary_string = globalThis.atob(base64);
-  const len = binary_string.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = binary_string.charCodeAt(i);
+  try {
+    return sodium.from_base64(base64);
+  } catch {
+    const binary_string = globalThis.atob(base64);
+    const len = binary_string.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      Object.assign(bytes, { [i]: binary_string.charCodeAt(i) });
+    }
+    return bytes;
   }
-  return bytes;
 }

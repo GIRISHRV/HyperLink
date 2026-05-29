@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useSendTransfer } from "@/lib/hooks/use-send-transfer";
+import { store } from "../../events/store";
 
 // ──────────────────────────────────────────────────────────────
 // Hoisted mocks
@@ -60,6 +61,11 @@ const m = vi.hoisted(() => {
   // --- Service ---
   const mockCreateTransfer = vi.fn().mockResolvedValue({ id: "db-transfer-1" });
   const mockUpdateTransferStatus = vi.fn().mockResolvedValue(undefined);
+  const mockUpdateUserPresence = vi.fn().mockResolvedValue({ success: true });
+  const mockResolvePeerPresenceByUserId = vi.fn().mockResolvedValue(null);
+  const mockResolvePeerPresenceByPeerId = vi.fn().mockResolvedValue(null);
+  const mockClearOwnPresenceIfSessionMatches = vi.fn().mockResolvedValue(undefined);
+  const mockIsPeerPresenceFresh = vi.fn().mockReturnValue(true);
 
   // --- Config ---
   const mockGetIceServers = vi.fn().mockResolvedValue([]);
@@ -103,6 +109,11 @@ const m = vi.hoisted(() => {
     mockSenderGetStatus,
     mockCreateTransfer,
     mockUpdateTransferStatus,
+    mockUpdateUserPresence,
+    mockResolvePeerPresenceByUserId,
+    mockResolvePeerPresenceByPeerId,
+    mockClearOwnPresenceIfSessionMatches,
+    mockIsPeerPresenceFresh,
     mockGetIceServers,
     mockGetPeerConfigAsync,
     mockRequestNotificationPermission,
@@ -148,7 +159,12 @@ vi.mock("@/lib/transfer/sender", () => {
 });
 
 vi.mock("@/lib/services/profile-service", () => ({
-  updateUserProfile: vi.fn().mockResolvedValue({ success: true }),
+  updateUserPresence: (...args: unknown[]) => m.mockUpdateUserPresence(...args),
+  resolvePeerPresenceByUserId: (...args: unknown[]) => m.mockResolvePeerPresenceByUserId(...args),
+  resolvePeerPresenceByPeerId: (...args: unknown[]) => m.mockResolvePeerPresenceByPeerId(...args),
+  clearOwnPresenceIfSessionMatches: (...args: unknown[]) =>
+    m.mockClearOwnPresenceIfSessionMatches(...args),
+  isPeerPresenceFresh: (...args: unknown[]) => m.mockIsPeerPresenceFresh(...args),
 }));
 
 vi.mock("@/lib/supabase/client", () => ({
@@ -241,11 +257,17 @@ function defaultOptions(overrides = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.removeItem("hl_compatibility_mode");
   // Reset event stores
   for (const k of Object.keys(m.pmEvents)) delete m.pmEvents[k];
   for (const k of Object.keys(m.connEvents)) delete m.connEvents[k];
   m.senderEvents.onPauseChange = undefined;
   m.senderEvents.onReject = undefined;
+
+  // Reset centralized store state
+  act(() => {
+    store.dispatch({ type: "RESET_ALL" });
+  });
 
   // Re-wire implementations
   m.mockPMInitialize.mockResolvedValue("my-peer-id");
@@ -263,6 +285,11 @@ beforeEach(() => {
   });
   m.mockCreateTransfer.mockResolvedValue({ id: "db-transfer-1" });
   m.mockUpdateTransferStatus.mockResolvedValue(undefined);
+  m.mockUpdateUserPresence.mockResolvedValue({ success: true });
+  m.mockResolvePeerPresenceByUserId.mockResolvedValue(null);
+  m.mockResolvePeerPresenceByPeerId.mockResolvedValue(null);
+  m.mockClearOwnPresenceIfSessionMatches.mockResolvedValue(undefined);
+  m.mockIsPeerPresenceFresh.mockReturnValue(true);
   m.mockGetIceServers.mockResolvedValue([]);
   m.mockGetPeerConfigAsync.mockResolvedValue({ config: {} });
   m.mockSenderSendOffer.mockResolvedValue(undefined);
@@ -626,6 +653,48 @@ describe("useSendTransfer", () => {
           description: expect.stringContaining("Compatibility Mode"),
         })
       );
+      expect(result.current.showCompatibilitySuggestion).toBe(true);
+      expect(result.current.isCompatibilityModeEnabled).toBe(false);
+    });
+
+    it("enables compatibility mode and starts retry flow from error state", async () => {
+      const { result } = renderHook(() => useSendTransfer(defaultOptions()));
+
+      await waitFor(() => expect(result.current.isPeerReady).toBe(true));
+
+      await act(async () => {
+        const firewallBlockedCbs = m.pmEvents["firewall-blocked"];
+        if (firewallBlockedCbs) {
+          firewallBlockedCbs.forEach((cb) => cb());
+        }
+      });
+
+      expect(result.current.showCompatibilitySuggestion).toBe(true);
+
+      await act(async () => {
+        await result.current.handleEnableCompatibilityMode();
+      });
+
+      expect(localStorage.getItem("hl_compatibility_mode")).toBe("true");
+      expect(result.current.isCompatibilityModeEnabled).toBe(true);
+      expect(result.current.showCompatibilitySuggestion).toBe(false);
+      expect(m.mockToastSuccess).toHaveBeenCalledWith(
+        expect.stringContaining("Compatibility Mode enabled")
+      );
+    });
+
+    it("retrySend re-attempts connection using existing file and receiver code", async () => {
+      const { result } = renderHook(() => useSendTransfer(defaultOptions()));
+
+      await waitFor(() => expect(result.current.isPeerReady).toBe(true));
+
+      await act(async () => {
+        await result.current.retrySend();
+      });
+
+      await waitFor(() => {
+        expect(m.mockConnectToPeer).toHaveBeenCalledWith("peer-abc");
+      });
     });
   });
 });

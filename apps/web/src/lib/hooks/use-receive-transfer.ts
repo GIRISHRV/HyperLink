@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import { PeerManager } from "@/lib/webrtc/peer-manager";
+import { createPresenceSessionId } from "@/lib/utils/session-id";
 import { FileReceiver } from "@/lib/transfer/receiver";
 import { getIceServers, getPeerConfigAsync } from "@/lib/config/webrtc";
 import { claimTransferAsReceiver, updateTransferStatus } from "@/lib/services/transfer-service";
@@ -19,7 +20,21 @@ import { logger } from "@repo/utils";
 import { getMimeType } from "@/lib/utils/mime";
 import { supabase } from "@/lib/supabase/client";
 import { validatePeerMessage } from "@/lib/utils/peer-message-validator";
-import { updateUserProfile } from "@/lib/services/profile-service";
+import {
+  clearOwnPresenceIfSessionMatches,
+  resolvePeerPresenceByPeerId,
+  updateUserPresence,
+  type PeerPresenceMode,
+} from "@/lib/services/profile-service";
+import {
+  markFlowAttempted,
+  markFlowEntered,
+  resetFlowTracking,
+  trackCancelReason,
+  trackFirstSuccessIfNeeded,
+  trackRetryPathway,
+  trackSetupDropoff,
+} from "@/lib/monitoring/ui-observability";
 import type { PeerMessage, TransferProgress, ChunkPayload, FileOfferPayload } from "@repo/types";
 import type { DataConnection } from "peerjs";
 
@@ -42,35 +57,198 @@ interface UseReceiveTransferOptions {
 export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOptions) {
   const { state: transferState, dispatch: dispatchTransfer } = useTransferState();
 
-  const [myPeerId, setMyPeerId] = useState("");
-  const [error, setError] = useState("");
-  const [progress, setProgress] = useState<TransferProgress | null>(null);
-  const [cleanupProgress, setCleanupProgress] = useState<{
-    cleared: number;
-    total: number;
-  } | null>(null);
-  const [receivedFile, setReceivedFile] = useState<{
-    name: string;
-    size: number;
-    blob?: Blob;
-  } | null>(null);
-  const [transferId, setTransferId] = useState<string | null>(null);
+  // Centralized store properties projected via transferState
+  const myPeerId = transferState.myPeerId;
+  const error = transferState.error || "";
+
+  const progress: TransferProgress | null =
+    transferState.totalBytes > 0
+      ? {
+          transferId: transferState.transferId || "",
+          bytesTransferred: transferState.bytesTransferred,
+          totalBytes: transferState.totalBytes,
+          percentage: Math.min(
+            100,
+            Math.max(0, (transferState.bytesTransferred / transferState.totalBytes) * 100)
+          ),
+          speed: transferState.speedBytesPerSecond ?? 0,
+          timeRemaining: transferState.estimatedSecondsRemaining ?? 0,
+        }
+      : null;
+
+  const cleanupProgress = transferState.cleanupProgress;
+
+  const receivedFile = transferState.filename
+    ? {
+        name: transferState.filename,
+        size: transferState.fileSize,
+        blob: transferState.receivedBlob || undefined,
+      }
+    : null;
+
+  const transferId = transferState.transferId;
+  const lastSenderPeerId = transferState.lastSenderPeerId;
+  const lastSenderUserId = transferState.lastSenderUserId;
+  const showCancelModal = transferState.showCancelModal;
+  const showPasswordModal = transferState.showPasswordModal;
+  const showShareFallback = transferState.showShareFallback;
+  const isCompatibilityModeEnabled = transferState.isCompatibilityModeEnabled;
+  const showCompatibilitySuggestion = transferState.showCompatibilitySuggestion;
+
+  // Local state only for WebRTC connection references and transient UI helpers
   const [pendingOffer, setPendingOffer] = useState<PendingOffer | null>(null);
-  const [showCancelModal, setShowCancelModal] = useState(false);
-  const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [preparedShareData, setPreparedShareData] = useState<ShareData | null>(null);
-  const [showShareFallback, setShowShareFallback] = useState(false);
+
+  // Dispatch callbacks to update the centralized store
+  const setMyPeerId = useCallback(
+    (id: string) => {
+      dispatchTransfer({ type: "PEER_INIT_SUCCESS", myPeerId: id });
+    },
+    [dispatchTransfer]
+  );
+
+  const setError = useCallback(
+    (err: string) => {
+      if (err) {
+        dispatchTransfer({ type: "TRANSFER_FAILED", error: err });
+      }
+    },
+    [dispatchTransfer]
+  );
+
+  const setProgress = useCallback(
+    (prog: TransferProgress | null) => {
+      if (prog) {
+        dispatchTransfer({
+          type: "TRANSFER_PROGRESS",
+          bytesTransferred: (prog.percentage / 100) * transferState.totalBytes,
+          speed: prog.speed,
+          remaining: prog.timeRemaining,
+        });
+      }
+    },
+    [dispatchTransfer, transferState.totalBytes]
+  );
+
+  const setCleanupProgress = useCallback(
+    (val: { cleared: number; total: number } | null) => {
+      if (val) {
+        dispatchTransfer({ type: "CLEANUP_PROGRESS", cleared: val.cleared, total: val.total });
+      } else {
+        dispatchTransfer({ type: "CLEANUP_PROGRESS", cleared: 0, total: 0 });
+      }
+    },
+    [dispatchTransfer]
+  );
+
+  const setReceivedFile = useCallback(
+    (file: { name: string; size: number; blob?: Blob } | null) => {
+      if (file) {
+        dispatchTransfer({
+          type: "TRANSFER_COMPLETE",
+          receivedBlob: file.blob,
+        });
+        dispatchTransfer({
+          type: "FILE_SELECTED",
+          filename: file.name,
+          fileSize: file.size,
+          fileType: "",
+        });
+      } else {
+        dispatchTransfer({ type: "RESET_SESSION" });
+      }
+    },
+    [dispatchTransfer]
+  );
+
+  const setTransferId = useCallback(
+    (id: string | null) => {
+      if (id) {
+        dispatchTransfer({
+          type: "TRANSFER_START",
+          totalBytes: transferState.totalBytes,
+          transferId: id,
+        });
+      }
+    },
+    [dispatchTransfer, transferState.totalBytes]
+  );
+
+  const setLastSenderPeerId = useCallback(
+    (peerId: string | null) => {
+      dispatchTransfer({ type: "SET_LAST_SENDER", peerId, userId: transferState.lastSenderUserId });
+    },
+    [dispatchTransfer, transferState.lastSenderUserId]
+  );
+
+  const setLastSenderUserId = useCallback(
+    (userId: string | null) => {
+      dispatchTransfer({ type: "SET_LAST_SENDER", peerId: transferState.lastSenderPeerId, userId });
+    },
+    [dispatchTransfer, transferState.lastSenderPeerId]
+  );
+
+  const setShowCancelModal = useCallback(
+    (visible: boolean) => {
+      dispatchTransfer({ type: "DIALOG_TOGGLE", dialogName: "cancel", visible });
+    },
+    [dispatchTransfer]
+  );
+
+  const setShowPasswordModal = useCallback(
+    (visible: boolean) => {
+      dispatchTransfer({ type: "DIALOG_TOGGLE", dialogName: "password", visible });
+    },
+    [dispatchTransfer]
+  );
+
+  const setShowShareFallback = useCallback(
+    (visible: boolean) => {
+      dispatchTransfer({ type: "DIALOG_TOGGLE", dialogName: "shareFallback", visible });
+    },
+    [dispatchTransfer]
+  );
+
+  const setIsCompatibilityModeEnabled = useCallback(
+    (enabled: boolean) => {
+      dispatchTransfer({ type: "COMPATIBILITY_MODE_TOGGLED", enabled });
+    },
+    [dispatchTransfer]
+  );
+
+  const setShowCompatibilitySuggestion = useCallback(
+    (shown: boolean) => {
+      dispatchTransfer({ type: "COMPATIBILITY_SUGGESTION_SHOWN", shown });
+    },
+    [dispatchTransfer]
+  );
 
   const peerManagerRef = useRef<PeerManager | null>(null);
   const initializingRef = useRef(false);
   const fileReceiverRef = useRef<FileReceiver | null>(null);
   const activeConnectionRef = useRef<DataConnection | null>(null);
   const statusRef = useRef(transferState.status);
+  const presenceSessionIdRef = useRef(createPresenceSessionId());
 
   // Keep statusRef in sync for use in event handlers
   useEffect(() => {
     statusRef.current = transferState.status;
   }, [transferState.status]);
+
+  useEffect(() => {
+    if (!user?.id) {
+      return;
+    }
+
+    markFlowEntered("receive");
+    return () => {
+      trackSetupDropoff("receive", "setup_exit", {
+        status: statusRef.current,
+        userId: user.id,
+      });
+      resetFlowTracking("receive");
+    };
+  }, [user?.id]);
 
   // Ref for onData callback to avoid stale closures
   const onDataRef = useRef(onData);
@@ -85,6 +263,55 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
 
   const addLog = useCallback((message: string) => {
     onLogRef.current?.(message);
+  }, []);
+
+  const readCompatibilityMode = useCallback(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("hl_compatibility_mode") === "true";
+  }, []);
+
+  const syncCompatibilityModeState = useCallback(() => {
+    const enabled = readCompatibilityMode();
+    setIsCompatibilityModeEnabled(enabled);
+    return enabled;
+  }, [readCompatibilityMode]);
+
+  const isNetworkConstraintError = useCallback((message: string) => {
+    const normalized = message.toLowerCase();
+    return (
+      normalized.includes("timed out") ||
+      normalized.includes("timeout") ||
+      normalized.includes("connection error") ||
+      normalized.includes("peer disconnected") ||
+      normalized.includes("connection closed") ||
+      normalized.includes("firewall") ||
+      normalized.includes("ice") ||
+      normalized.includes("webrtc") ||
+      normalized.includes("network")
+    );
+  }, []);
+
+  const maybeSuggestCompatibilityMode = useCallback(
+    (message: string) => {
+      const enabled = syncCompatibilityModeState();
+      if (enabled) {
+        setShowCompatibilitySuggestion(false);
+        return;
+      }
+      setShowCompatibilitySuggestion(isNetworkConstraintError(message));
+    },
+    [isNetworkConstraintError, syncCompatibilityModeState]
+  );
+
+  const resolveSenderUserByPeerId = useCallback(async (peerId: string | null | undefined) => {
+    if (!peerId) {
+      return;
+    }
+
+    const presence = await resolvePeerPresenceByPeerId(peerId);
+    if (presence?.user_id) {
+      setLastSenderUserId(presence.user_id);
+    }
   }, []);
 
   const {
@@ -113,6 +340,10 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
     }
   }, []);
 
+  useEffect(() => {
+    syncCompatibilityModeState();
+  }, [syncCompatibilityModeState]);
+
   // Title updates, notifications, wake lock
   useEffect(() => {
     if (transferState.status === "transferring" && progress) {
@@ -138,16 +369,18 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
     }
   }, [transferState.status, progress, receivedFile, requestWakeLock, releaseWakeLock]);
 
-  function resetReceive() {
+  const resetReceive = useCallback(() => {
     dispatchTransfer({ type: "RESET" });
-    setError("");
     setProgress(null);
     setReceivedFile(null);
     setTransferId(null);
     setPendingOffer(null);
+    setLastSenderPeerId(null);
+    setLastSenderUserId(null);
     setCleanupProgress(null);
+    setShowCompatibilitySuggestion(false);
     fileReceiverRef.current = null;
-  }
+  }, [dispatchTransfer]);
 
   // Peer initialization
   const checkAuthAndInitPeer = useCallback(
@@ -195,6 +428,11 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
 
         // Listen for firewall blocked events
         peerManagerRef.current.on("firewall-blocked", () => {
+          const suggestionMessage =
+            "Network restrictions detected. Enable Compatibility Mode and retry.";
+          setError(suggestionMessage);
+          addLog(`[WARN] ${suggestionMessage}`);
+          maybeSuggestCompatibilityMode(suggestionMessage);
           toast.error("Firewall Blocked", {
             description:
               "Your network is preventing a direct connection. Try enabling 'Compatibility Mode' in Settings.",
@@ -229,9 +467,13 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
         logger.debug({ id }, "[RECEIVE] PeerManager initialized");
         setMyPeerId(id);
 
-        // Update Supabase with the active Peer ID for discovery (non-blocking)
-        updateUserProfile(user.id, { active_peer_id: id }).catch((err) => {
-          logger.error({ err }, "[RECEIVE] Failed to update user profile with Peer ID");
+        // Publish initial receive presence state for user-based peer resolution.
+        updateUserPresence(user.id, {
+          active_peer_id: id,
+          presence_mode: "receive",
+          presence_session_id: presenceSessionIdRef.current,
+        }).catch((err) => {
+          logger.error({ err }, "[RECEIVE] Failed to publish receive presence");
         });
 
         logger.debug("[RECEIVE] Listening for incoming connections...");
@@ -292,6 +534,7 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
             const timeoutMessage = "Timed out waiting for sender file offer. Ask sender to retry.";
             setError(timeoutMessage);
             onLog?.(`[ERR] ${timeoutMessage}`);
+            maybeSuggestCompatibilityMode(timeoutMessage);
             dispatchTransfer({ type: "FAIL", error: timeoutMessage });
             try {
               connection.close();
@@ -307,6 +550,9 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
 
           connection.on("open", () => {
             if (activeConnectionRef.current !== connection) return;
+            setLastSenderPeerId(connection.peer || null);
+            void resolveSenderUserByPeerId(connection.peer);
+            setShowCompatibilitySuggestion(false);
             onLog?.("[NET] Data channel opened with sender");
           });
 
@@ -323,6 +569,7 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
             // Show error instead of resetting
             setError("Peer disconnected");
             onLog?.("[ERR] Peer disconnected");
+            maybeSuggestCompatibilityMode("Peer disconnected");
             dispatchTransfer({
               type: "FAIL",
               error: "Peer disconnected",
@@ -334,10 +581,12 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
             clearOfferWaitTimeout();
             if (activeConnectionRef.current !== connection) return;
             logger.error({ err }, "[RECEIVE PAGE] Connection ERROR");
-            setError(`Connection error: ${err}`);
+            const connectionError = `Connection error: ${err}`;
+            setError(connectionError);
+            maybeSuggestCompatibilityMode(connectionError);
             dispatchTransfer({
               type: "FAIL",
-              error: `Connection error: ${err}`,
+              error: connectionError,
             });
           });
 
@@ -368,6 +617,8 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
                 message: message as PeerMessage<FileOfferPayload>,
                 dbTransferId: transferData.dbTransferId,
               };
+              setLastSenderPeerId(connection.peer || null);
+              void resolveSenderUserByPeerId(connection.peer);
               setPendingOffer(offerData);
               setReceivedFile({
                 name: transferData.filename,
@@ -381,6 +632,7 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
               }
             } else if (
               message.type === "transfer-complete" ||
+              message.type === "transfer-commit" ||
               message.type === "transfer-cancel" ||
               message.type === "transfer-pause" ||
               message.type === "transfer-resume"
@@ -388,6 +640,7 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
               if (message.type === "transfer-cancel" && !fileReceiverRef.current) {
                 setPendingOffer(null);
                 setReceivedFile(null);
+                trackCancelReason("receive", "sender_cancelled_offer", statusRef.current);
                 dispatchTransfer({ type: "CANCEL" });
                 return;
               }
@@ -419,23 +672,51 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
         logger.error({ err }, "[RECEIVE] Initialization failed:");
         if (isMountedCheck()) {
           const errMsg = err instanceof Error ? err.message : String(err);
-          setError(`Failed to initialize: ${errMsg}`);
+          const initError = `Failed to initialize: ${errMsg}`;
+          setError(initError);
+          maybeSuggestCompatibilityMode(initError);
         }
       } finally {
         initializingRef.current = false;
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user]
+    [addLog, maybeSuggestCompatibilityMode, user]
   );
+
+  useEffect(() => {
+    if (!user?.id || !myPeerId) {
+      return;
+    }
+
+    const presenceMode: PeerPresenceMode = isReceiveTransferActive ? "busy" : "receive";
+    const publishPresence = () => {
+      updateUserPresence(user.id, {
+        active_peer_id: myPeerId,
+        presence_mode: presenceMode,
+        presence_session_id: presenceSessionIdRef.current,
+      }).catch((err) => {
+        logger.warn({ err, mode: presenceMode }, "[RECEIVE] Failed to heartbeat receive presence");
+      });
+    };
+
+    publishPresence();
+    const intervalId = window.setInterval(publishPresence, 12_000);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [isReceiveTransferActive, myPeerId, user?.id]);
 
   // Initialization effect
   useEffect(() => {
+    const sessionId = presenceSessionIdRef.current;
     let isMounted = true;
     checkAuthAndInitPeer(() => isMounted);
     return () => {
       isMounted = false;
       initializingRef.current = false;
+      void clearOwnPresenceIfSessionMatches(sessionId);
       if (peerManagerRef.current) {
         peerManagerRef.current.destroy();
         peerManagerRef.current = null;
@@ -511,6 +792,11 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
       }
 
       dispatchTransfer({ type: "COMPLETE" });
+      trackFirstSuccessIfNeeded("receive", user?.id, {
+        fileSize: pendingOffer.fileSize,
+        encrypted: pendingOffer.message.payload.isEncrypted,
+        compatibilityMode: isCompatibilityModeEnabled,
+      });
       vibrate("success");
       playSuccessSound();
       notifyTransferComplete("received", pendingOffer.filename);
@@ -526,6 +812,7 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
 
     receiver.onCancel(async () => {
       dispatchTransfer({ type: "CANCEL" });
+      trackCancelReason("receive", "sender_cancelled_transfer", statusRef.current);
       logger.debug("[CANCEL] Transfer cancelled by sender");
       onLog?.("[SYS] Transfer cancelled by peer");
       vibrate("error");
@@ -622,6 +909,8 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
       return;
     }
 
+    markFlowAttempted("receive");
+
     if (pendingOffer.message.payload.isEncrypted && !pendingOffer.password) {
       logger.debug("[RECEIVE PAGE] File is encrypted, prompting for password...");
       setShowPasswordModal(true);
@@ -706,6 +995,8 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
 
     const { connection, message, dbTransferId: senderDbId } = pendingOffer;
 
+    trackCancelReason("receive", "receiver_rejected_offer", statusRef.current);
+
     const rejectMessage: PeerMessage = {
       type: "file-reject",
       transferId: message.transferId,
@@ -782,6 +1073,7 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
       await fileReceiverRef.current.cancel();
     }
 
+    trackCancelReason("receive", "receiver_manual_cancel", statusRef.current);
     dispatchTransfer({ type: "CANCEL" });
     if (transferId) {
       await updateTransferStatus(transferId, "cancelled");
@@ -803,9 +1095,77 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
   function copyPeerId() {
     if (myPeerId) {
       navigator.clipboard.writeText(myPeerId);
-      toast.success("Peer ID copied");
+      toast.success("Receiver code copied");
     }
   }
+
+  const handleEnableCompatibilityMode = useCallback(async () => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("hl_compatibility_mode", "true");
+    }
+
+    trackRetryPathway("receive", "compatibility", statusRef.current);
+    setIsCompatibilityModeEnabled(true);
+    setShowCompatibilitySuggestion(false);
+
+    addLog("[SYS] Compatibility Mode enabled. Reconnecting with relay support...");
+    toast.success("Compatibility Mode enabled. Waiting for sender...");
+
+    resetReceive();
+
+    if (activeConnectionRef.current) {
+      try {
+        activeConnectionRef.current.close();
+      } catch {
+        // No-op: connection may already be closed
+      }
+      activeConnectionRef.current = null;
+    }
+
+    if (peerManagerRef.current) {
+      peerManagerRef.current.destroy();
+      peerManagerRef.current = null;
+    }
+
+    initializingRef.current = false;
+    setMyPeerId("");
+
+    await checkAuthAndInitPeer(() => true);
+  }, [addLog, checkAuthAndInitPeer, resetReceive]);
+
+  const retryReceive = useCallback(async () => {
+    trackRetryPathway("receive", "normal", statusRef.current);
+    addLog("[SYS] Retrying receive session...");
+
+    if (fileReceiverRef.current) {
+      try {
+        await fileReceiverRef.current.cancel();
+      } catch {
+        // No-op: receiver may already be closed
+      }
+      fileReceiverRef.current = null;
+    }
+
+    if (activeConnectionRef.current) {
+      try {
+        activeConnectionRef.current.close();
+      } catch {
+        // No-op: connection may already be closed
+      }
+      activeConnectionRef.current = null;
+    }
+
+    resetReceive();
+
+    const existingPeerId = peerManagerRef.current?.getPeerId();
+    if (existingPeerId) {
+      setMyPeerId(existingPeerId);
+      return;
+    }
+
+    initializingRef.current = false;
+    await checkAuthAndInitPeer(() => true);
+  }, [addLog, checkAuthAndInitPeer, resetReceive]);
 
   return {
     // State
@@ -816,6 +1176,8 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
     receivedFile,
     transferId,
     pendingOffer,
+    lastSenderPeerId,
+    lastSenderUserId,
     cleanupProgress,
     isReceiveTransferActive,
     isWakeLockActive,
@@ -832,6 +1194,8 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
     // Share state
     preparedShareData,
     showShareFallback,
+    isCompatibilityModeEnabled,
+    showCompatibilitySuggestion,
 
     // Refs (for diagnostics / chat)
     peerManagerRef,
@@ -848,6 +1212,8 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
     handleCancelClick,
     confirmCancel,
     resetReceive,
+    retryReceive,
     copyPeerId,
+    handleEnableCompatibilityMode,
   };
 }

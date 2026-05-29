@@ -1,0 +1,779 @@
+{
+  "common": {
+    "loading": "Loading...",
+    "cancel": "Cancel",
+    "skipTo": "Skip to {label}",
+    "skipToMain": "Skip to main content",
+    "accessDenied": {
+      "title": "Access Denied",
+      "subtitle": "You need admin privileges to access this page.",
+      "contact": "Contact the system administrator to request admin access."
+    },
+    "hyperlink": "HyperLink",
+    "offlineWarning": "You are currently offline. Transfers may be interrupted.",
+    "sys01": "SYS_01",
+    "protocolV2": "PROTOCOL_v2",
+    "aes256": "AES_256",
+    "peerMesh": "PEER_MESH",
+    "secureLink": "Secure Link",
+    "peer": "PEER: ",
+    "endToEndEncrypted": "End-to-end encrypted",
+    "clipboardDetected": "Clipboard Detected",
+    "goToSend": "Go to Send",
+    "noCommandsMatch": "No commands match your search.",
+    "cancelled": "cancelled",
+    "componentError": "Component Error",
+    "componentErrorDesc": "Something went wrong in this component. The error has been logged.",
+    "errorDetails": "Error Details:",
+    "tryAgain": "Try Again",
+    "navigate": "↑ ↓ Navigate",
+    "enterRun": "Enter Run",
+    "escClose": "Esc Close",
+    "transmissionSpeed": "Transmission Speed: ",
+    "eta": "ETA: ",
+    "incomingFile": "Incoming File",
+    "someoneWantsToSend": "Someone wants to send you a file",
+    "size": "Size",
+    "sender": "Sender",
+    "verifySenderCode": "Verify the sender code before accepting. The file transfers directly peer-to-peer and is not stored on our server.",
+    "previewNotAvailableType": "Preview not available for this file type.",
+    "keyboardWord": "Keyboard",
+    "shortcutsWord": "Shortcuts",
+    "navigateFaster": "Navigate faster with these keyboard shortcuts",
+    "shortcutsGlobally": "Shortcuts work globally except when typing in text fields. Press",
+    "gotIt": "Got it",
+    "passwordStrength": "Password strength:",
+    "min8chars": "Minimum 8 characters",
+    "confirmPassword": "Confirm Password",
+    "scanWord": "Scan",
+    "receiverCode": "Receiver Code",
+    "useSender": "Use sender",
+    "closeWord": "Close",
+    "qrCode": "QR Code",
+    "pointCameraAtReceiver": "Point your camera at the receiver",
+    "positionQrCode": "Position the QR code within the frame",
+    "appUpdated": "App updated to latest version",
+    "diagnosticData": "Diagnostic Data",
+    "secureContext": "SECURE_CONTEXT:",
+    "networkWord": "NETWORK:",
+    "peerStatus": "PEER_STATUS:",
+    "tipSafariWebrtc": "Tip: Safari/iOS prevents WebRTC on HTTP. Ensure both sides are using HTTPS.",
+    "clearError": "Clear Error",
+    "dropPayloadHere": "Drop Payload Here",
+    "initiatingTransferSequence": "Initiating Transfer Sequence",
+    "selectAFile": "Select a File",
+    "dragAndDropHere": "Drag and drop here or click to browse",
+    "selectAFileToPreviewItsContents": "Select a file to preview its contents",
+    "previewUnavailableForThisFileType": "Preview unavailable for this file type",
+    "incomingFileRequest": "Incoming File Request",
+    "secureLinkUC": "SECURE LINK",
+    "senderLabel": "Sender:",
+    "actionRequired": "Action Required",
+    "yourReceiverCode": "Your Receiver Code",
+    "pdfDocument": "PDF Document",
+    "clickToOpen": "Click to Open",
+    "previewNotAvailable": "Preview not available",
+    "shareAsLink": "Share as Link",
+    "peerSavedForLater": "Peer saved for later",
+    "couldNotSavePeer": "Could not save peer",
+    "selectedPayload": "Selected Payload",
+    "sizeLabel": "SIZE:",
+    "readyForEncryptedTransfer": "Ready for encrypted transfer",
+    "transferSetup": "Transfer Setup",
+    "encrypted": "Encrypted",
+    "remove": "Remove",
+    "sendFile": "Send File",
+    "selectAFileToPreview": "Select a file to preview",
+    "back": "Back",
+    "transferDetails": "Transfer Details",
+    "statusLabel": "Status:",
+    "noPreviewAvailable": "No Preview Available",
+    "created": "Created",
+    "completed": "Completed",
+    "transferId": "Transfer ID",
+    "fileDetailsErased": "File details might have been erased. P2P transfers are ephemeral.",
+    "retrySend": "Retry Send",
+    "retryReceive": "Retry Receive",
+    "cancelTransfer": "Cancel Transfer",
+    "deleteTransferRecord": "Delete Transfer Record",
+    "cancelTransferDesc": "This will mark the transfer as cancelled.",
+    "deleteTransferDesc": "This permanently removes the transfer record from history.",
+    "working": "Working...",
+    "delete": "Delete",
+    "downloadFile": "Download File",
+    "continueWithPeer": "Continue with Peer",
+    "deleteRecord": "Delete Record",
+    "transferComplete": "Transfer Complete!",
+    "sendBack": "Send Back",
+    "savePeer": "Save Peer",
+    "transferAgain": "Transfer Again",
+    "stability": "Stability:",
+    "latencyTier": "Latency Tier:",
+    "peerLabel": "Peer:",
+    "noFileSelected": "No file selected",
+    "copyWord": "Copy",
+    "exportWord": "Export",
+    "noLogEntries": "No log entries for this filter.",
+    "secureContextLabel": "SECURE_CONTEXT:",
+    "networkStatusLabel": "NETWORK_STATUS:",
+    "signalingServerLabel": "SIGNALING_SERVER:",
+    "errorCodeLabel": "ERROR_CODE:",
+    "copyDiagnostics": "Copy Diagnostics",
+    "enableCompatMode": "Enable Compatibility Mode",
+    "returnToHome": "Return to Home",
+    "connectionLabel": "Connection:",
+    "systemStayAwake": "System Stay-Awake Active",
+    "screenRemainOn": "Screen will remain on until transfer completes",
+    "activeWord": "Active",
+    "progressWord": "Progress",
+    "pipeCapacity": "Pipe Capacity",
+    "congestionWindow": "Congestion Window",
+    "protocolWord": "Protocol",
+    "webrtcSctp": "WebRTC/SCTP",
+    "encapsulation": "Encapsulation",
+    "aesGcm256": "AES-GCM-256",
+    "sendRoute": "Send Route",
+    "receiveRoute": "Receive Route",
+    "routeLabel": "Route: ",
+    "relayPreferred": "Relay Preferred",
+    "directAndRelay": "Direct + Relay",
+    "encryptionLabel": "Encryption: ",
+    "enabled": "Enabled",
+    "defaultSecure": "Default Secure",
+    "notLinked": "Not linked"
+  },
+  "landing": {
+    "hero": {
+      "eyebrow": "P2P Encrypted Protocol",
+      "line1": "Secure.",
+      "line2": "Direct.",
+      "line3": "Fast.",
+      "description": "Peer-to-peer encrypted file transfer with account-based security. Files move directly between browsers and never touch our storage.",
+      "signInHint": "Sign in once to send, receive, and keep transfer history.",
+      "statusLabel": "WebRTC Ready // 256-bit AES"
+    },
+    "send": {
+      "label": "SEND",
+      "hint": "Sign In Required"
+    },
+    "receive": {
+      "label": "RECEIVE",
+      "hint": "Sign In Required"
+    },
+    "features": {
+      "e2e": {
+        "title": "End-to-End Encrypted",
+        "description": "Your data never touches a server. The keys are generated on your device and only shared with the recipient."
+      },
+      "speed": {
+        "title": "WebRTC Speed",
+        "description": "Direct browser-to-browser transfer path ensures maximum bandwidth utilization. No middleman throttling."
+      },
+      "noLimits": {
+        "title": "No File Limits",
+        "description": "Send gigabytes of data as easily as a text message. If your browser can handle it, we can send it."
+      }
+    }
+  },
+  "about": {
+    "hero": {
+      "eyebrow": "About HyperLink",
+      "title": "How It <highlight>Works</highlight>",
+      "description": "HyperLink is a peer-to-peer file transfer application that uses <bold>WebRTC</bold> to create direct, encrypted connections between browsers—no servers in between."
+    },
+    "transfer": {
+      "sectionTitle": "The Transfer <highlight>Process</highlight>",
+      "step1": {
+        "title": "Connection Setup",
+        "description": "Both sender and receiver connect to a signaling server using PeerJS. This server only facilitates the initial handshake—it never touches your files."
+      },
+      "step2": {
+        "title": "Peer Discovery",
+        "description": "Sender enters receiver's Peer ID (or scans QR code). The signaling server exchanges ICE candidates to establish a direct P2P connection."
+      },
+      "step3": {
+        "title": "Direct Transfer",
+        "description": "Once connected, files are split into chunks and sent directly browser-to-browser via WebRTC data channels. Maximum speed, zero server storage."
+      },
+      "step4": {
+        "title": "Completion",
+        "description": "Receiver downloads the reassembled file. The connection closes and no trace of your data remains on any server."
+      }
+    },
+    "techStack": {
+      "sectionTitle": "Technology <highlight>Stack</highlight>",
+      "webrtc": {
+        "title": "WebRTC",
+        "description": "Real-Time Communication protocol enabling direct browser-to-browser data transfer with built-in NAT traversal using STUN/TURN servers."
+      },
+      "dtls": {
+        "title": "DTLS/SRTP",
+        "description": "Military-grade encryption protocols (DTLS 1.2, SRTP) are enforced by WebRTC, ensuring all data is encrypted end-to-end during transit."
+      },
+      "stack": {
+        "title": "Next.js + Supabase",
+        "description": "React framework for the frontend, Supabase for auth and transfer metadata (not file content). Fully serverless architecture."
+      }
+    },
+    "security": {
+      "sectionTitle": "Security & <highlight>Privacy</highlight>",
+      "e2e": {
+        "title": "End-to-End Encryption",
+        "description": "All transfers are encrypted using DTLS 1.2. Keys are negotiated directly between your browser and the recipient's—not even our signaling server can access them."
+      },
+      "zeroStorage": {
+        "title": "Zero Server Storage",
+        "description": "Your files never touch our servers. The signaling server only coordinates the initial handshake. After that, data flows directly between peers."
+      },
+      "openSource": {
+        "title": "Open Source",
+        "description": "Our codebase is transparent. You can inspect, audit, and verify our security claims yourself. Trust through transparency."
+      }
+    },
+    "faq": {
+      "sectionTitle": "Frequently Asked <highlight>Questions</highlight>",
+      "fileSize": {
+        "question": "Is there a file size limit?",
+        "answer": "Technically, no. However, very large files (10GB+) may encounter browser memory limitations. For best results, we recommend files under 5GB."
+      },
+      "connectionDrop": {
+        "question": "What if the connection drops?",
+        "answer": "Currently, you'll need to restart the transfer. We're working on resume functionality that will allow transfers to pick up where they left off."
+      },
+      "browsers": {
+        "question": "Which browsers are supported?",
+        "answer": "Chrome, Edge, Firefox, Safari, and Opera all support WebRTC. For best performance, use the latest version of Chrome or Edge."
+      },
+      "cantConnect": {
+        "question": "Why can't I connect to my peer?",
+        "answer": "Connection issues are usually caused by restrictive firewalls or NAT configurations. Try using a different network, or check if your firewall is blocking WebRTC connections."
+      }
+    },
+    "cta": {
+      "title": "Ready to Transfer?",
+      "description": "Sign in to start secure peer-to-peer file sharing and keep your transfer history.",
+      "sendFile": "Send a File",
+      "receiveFile": "Receive a File"
+    },
+    "footer": {
+      "brand1": "HYPER",
+      "brand2": "LINK",
+      "backHome": "Back to Home"
+    }
+  },
+  "auth": {
+    "lockedOut": "Locked out for {seconds}s",
+    "eyebrow": "Authentication Portal",
+    "statusLabel": "Network Online // 256-bit AES",
+    "emailLabel": "Email Address",
+    "emailPlaceholder": "user@hyperlink.network",
+    "passwordLabel": "Password",
+    "titles": {
+      "reset": "Reset\nPassword.",
+      "signUp": "Create\nAccount.",
+      "signIn": "Access\nNetwork."
+    },
+    "subtitles": {
+      "reset": "Enter your email to receive a password reset link.",
+      "magicLink": "Sign in with a one-time magic link sent to your email.",
+      "signUp": "Create your account to send and receive files securely.",
+      "signIn": "Sign in to continue your secure transfers."
+    },
+    "submit": {
+      "processing": "Processing...",
+      "sendReset": "Send Reset Link",
+      "sendMagic": "Send Magic Link",
+      "createAccount": "Create Account",
+      "signIn": "Sign In"
+    },
+    "links": {
+      "haveAccount": "Already have an account? Sign In",
+      "newHere": "New here? Create Account",
+      "moreOptions": "More Sign-In Options",
+      "hideOptions": "Hide More Options",
+      "useMagicLink": "Use Magic Link",
+      "usePassword": "Use Password",
+      "resetPassword": "Reset Password",
+      "backToSignIn": "← Back to Sign In"
+    }
+  },
+  "admin": {
+    "loading": "Loading...",
+    "accessDenied": {
+      "title": "Access Denied",
+      "subtitle": "You need admin privileges to access this page.",
+      "contact": "Contact the system administrator to request admin access."
+    },
+    "dashboard": {
+      "title": "Admin Dashboard",
+      "subtitle": "System administration and management"
+    },
+    "stats": {
+      "totalIncidents": "Total Incidents",
+      "activeIncidents": "Active Incidents",
+      "resolved": "Resolved"
+    },
+    "quickActions": {
+      "title": "Quick Actions",
+      "manageIncidents": "Manage Incidents",
+      "manageIncidentsDesc": "Create and update service incidents",
+      "viewStatus": "View Status Page",
+      "viewStatusDesc": "See public status page"
+    },
+    "info": {
+      "adminAccess": "Admin Access:",
+      "adminAccessDesc": "You have administrative privileges to manage system incidents and status updates.",
+      "loggedInAs": "Logged in as: {email}"
+    }
+  },
+  "adminIncidents": {
+    "loading": "Loading...",
+    "accessDenied": {
+      "title": "Access Denied",
+      "subtitle": "You need admin privileges to access this page.",
+      "contact": "Contact the system administrator to request admin access."
+    },
+    "page": {
+      "title": "Incident Management",
+      "subtitle": "Manage status page incidents and maintenance events"
+    },
+    "buttons": {
+      "newIncident": "New Incident",
+      "cancelForm": "Cancel"
+    },
+    "deleteModal": {
+      "title": "Delete Incident",
+      "description": "This will permanently delete",
+      "namedIncident": "This will permanently delete \"{title}\". This cannot be undone.",
+      "genericIncident": "This will permanently delete the selected incident. This cannot be undone.",
+      "cancel": "Cancel",
+      "deleting": "Deleting...",
+      "delete": "Delete"
+    },
+    "form": {
+      "title": "Create Incident",
+      "fields": {
+        "title": "Title",
+        "description": "Description",
+        "status": "Status",
+        "severity": "Severity",
+        "startedAt": "Started At",
+        "resolvedAt": "Resolved At (optional)"
+      },
+      "statusOptions": {
+        "investigating": "Investigating",
+        "identified": "Identified",
+        "monitoring": "Monitoring",
+        "resolved": "Resolved"
+      },
+      "severityOptions": {
+        "minor": "Minor",
+        "major": "Major",
+        "critical": "Critical"
+      },
+      "submit": {
+        "creating": "Creating...",
+        "create": "Create Incident"
+      }
+    },
+    "incidentCard": {
+      "startedAt": "Started: {date}",
+      "resolvedAt": "Resolved: {date}",
+      "actions": {
+        "markIdentified": "Mark Identified",
+        "markMonitoring": "Mark Monitoring",
+        "markResolved": "Mark Resolved",
+        "deleteIncident": "Delete Incident"
+      }
+    },
+    "empty": "No incidents recorded"
+  },
+  "errors": {
+    "notFound": {
+      "eyebrow": "Route Not Found",
+      "description": "The coordinates you entered don't exist in our <bold>hyperspace</bold>.",
+      "goHome": "Go Home",
+      "dashboard": "Dashboard",
+      "technicalInfo": "ERROR_CODE: HTTP_404 // PAGE_NOT_FOUND"
+    },
+    "systemError": {
+      "eyebrow": "System Error",
+      "title": "Something Went <highlight>Wrong</highlight>",
+      "description": "An unexpected error occurred. Our systems have been notified and we're working on a fix.",
+      "debugInfo": "Debug Info (Dev Mode):",
+      "digest": "Digest: {digest}",
+      "tryAgain": "Try Again",
+      "goHome": "Go Home",
+      "technicalInfo": "ERROR_CODE: HTTP_500 // INTERNAL_SERVER_ERROR"
+    }
+  },
+  "footer": {
+    "brand": "HYPERLINK",
+    "tagline": "E2E ENCRYPTED P2P TRANSFER"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "subtitle": "Quick transfer actions and the stats that actually matter.",
+    "sendFile": "Send File",
+    "receiveFile": "Receive File",
+    "totalDataMoved": "Total Data Moved",
+    "totalDataMovedDesc": "Across all authenticated transfers",
+    "completedTransfers": "Completed Transfers",
+    "completedTransfersDesc": "Successfully finished end-to-end transfers",
+    "sendAction": {
+      "title": "Send File",
+      "description": "Start a secure peer-to-peer session and push files directly with end-to-end encryption.",
+      "button": "Launch Sender"
+    },
+    "receiveAction": {
+      "title": "Receive File",
+      "description": "Open your secure inbox, share your receiver code, and accept trusted incoming transfers.",
+      "button": "Open Receiver"
+    },
+    "recentActivity": "Recent Activity",
+    "savedPeers": "Saved Peers",
+    "viewAllHistory": "View All History",
+    "table": {
+      "filename": "Filename",
+      "size": "Size",
+      "created": "Created",
+      "status": "Status"
+    },
+    "empty": {
+      "title": "No Transfers Yet",
+      "description": "Start your first transfer now. Send a file to a trusted peer and return here to track results.",
+      "button": "Start First Transfer"
+    },
+    "status": {
+      "complete": "complete",
+      "transferring": "transferring",
+      "connecting": "connecting",
+      "failed": "failed",
+      "paused": "paused",
+      "cancelled": "cancelled"
+    },
+    "mobileStatus": {
+      "cancel": "cancel",
+      "live": "live"
+    },
+    "admin": {
+      "title": "Administration",
+      "dashboard": "Admin Dashboard",
+      "incidents": "Manage Incidents"
+    }
+  },
+  "dashboardError": {
+    "title": "Dashboard Fault",
+    "defaultMessage": "Failed to load dashboard data. The secure link remains active.",
+    "retry": "Retry Module"
+  },
+  "history": {
+    "title": "Transfer History",
+    "subtitle": "View and manage your past peer-to-peer file transfer logs. Secure, encrypted, and direct.",
+    "filters": {
+      "all": "All Transfers",
+      "sent": "Sent",
+      "received": "Received",
+      "completed": "Completed",
+      "failed": "Failed",
+      "searchPlaceholder": "Search filename",
+      "dateFilter": {
+        "all": "Any date",
+        "today": "Today",
+        "7d": "Last 7 days",
+        "30d": "Last 30 days"
+      },
+      "clearConfirm": "Clear {count} finished transfers?",
+      "confirm": "Confirm",
+      "cancel": "Cancel",
+      "clearAll": "Clear All"
+    },
+    "empty": {
+      "notFound": "No Transfers Found",
+      "notFoundDescFilter": "No transfers match your current filters. Adjust search/date and try again.",
+      "notFoundDescEmpty": "No transfers yet. Start by sending one file to verify your setup.",
+      "title": "No Transfers Yet",
+      "description": "Start by sending or receiving a file.",
+      "button": "Start New Transfer"
+    },
+    "mobile": {
+      "directionSent": "Sent",
+      "directionReceived": "Received",
+      "continueWithPeer": "Continue with Peer"
+    },
+    "table": {
+      "file": "File",
+      "size": "Size",
+      "direction": "Direction",
+      "peer": "Peer",
+      "status": "Status",
+      "date": "Date"
+    },
+    "peerLabel": "Peer-{id}",
+    "direction": {
+      "sent": "Sent",
+      "received": "Received"
+    },
+    "loadMore": "Load More Archive"
+  },
+  "offline": {
+    "brand": "HyperLink",
+    "title": "Signal Lost",
+    "description": "HyperLink requires an active internet connection to discover peers and sync data. Please check your network connection and try again.",
+    "retry": "Retry Connection",
+    "viewHistory": "View History (Offline Ready)",
+    "footer": "V2.0.0-NATIVE • UNTETHERED MODE"
+  },
+  "privacy": {
+    "eyebrow": "Legal",
+    "title": "Privacy",
+    "lastUpdated": "Last updated: March 2026",
+    "overview": {
+      "title": "Overview",
+      "p1": "HyperLink is a <bold>peer-to-peer file transfer</bold> application. Files you transfer are sent <bold>directly between browsers</bold> using WebRTC — they never touch our servers. We store only the minimal metadata required to operate the service."
+    },
+    "collect": {
+      "title": "Data We Collect",
+      "account": "<bold>Account:</bold> Email address used for authentication (via Supabase Auth).",
+      "metadata": "<bold>Transfer metadata:</bold> Filename, file size, sender/receiver, transfer status, and timestamps.",
+      "profile": "<bold>Profile:</bold> Optional display name and avatar icon you set in Settings.",
+      "content": "<bold>File content:</bold> We do NOT store file content. Files are transferred peer-to-peer and are never uploaded to our servers."
+    },
+    "use": {
+      "title": "How We Use Your Data",
+      "item1": "Authenticate your account and protect access to your transfers.",
+      "item2": "Display your transfer history in the app.",
+      "item3": "Enable peer discovery via the signaling server (WebSocket connection, not content).",
+      "item4": "Monitor application errors via Sentry (anonymized stack traces)."
+    },
+    "thirdParty": {
+      "title": "Third-Party Services",
+      "supabase": "<bold>Supabase</bold> — Authentication and transfer metadata storage. GDPR compliant, EU data residency available.",
+      "vercel": "<bold>Vercel</bold> — Frontend hosting. Analytics (page views only, no PII).",
+      "render": "<bold>Render</bold> — Signaling server infrastructure.",
+      "sentry": "<bold>Sentry</bold> — Error monitoring (stack traces, no file content).",
+      "relay": "<bold>OpenRelay / Metered.ca</bold> — TURN server fallback for peer connections (connection metadata only, no file content)."
+    },
+    "rights": {
+      "title": "Your Rights (GDPR)",
+      "intro": "Under GDPR you have the right to:",
+      "access": "<bold>Access</bold> — View your transfer history in the app.",
+      "delete": "<bold>Delete</bold> — Delete individual transfers from your history, or delete your entire account from Settings → Account → Delete Account.",
+      "portability": "<bold>Portability</bold> — Contact us to request a data export of your account information.",
+      "object": "<bold>Object</bold> — Contact us to opt out of any non-essential data processing."
+    },
+    "retention": {
+      "title": "Data Retention",
+      "text": "Transfer metadata is retained until you delete it or close your account. When you delete your account, all associated data (profile, transfer history) is permanently deleted within 24 hours."
+    },
+    "contact": {
+      "title": "Contact",
+      "text": "For privacy questions, data requests, or to report a privacy concern, open an issue at {link}."
+    },
+    "backHome": "Back to Home"
+  },
+  "receiveError": {
+    "dropped": "Connection Dropped",
+    "fatalError": "A fatal error occurred while trying to receive the file.",
+    "retry": "Retry Connection"
+  },
+  "receive": {
+    "title": "Receive File",
+    "monitor": "Monitor",
+    "secureInfo": "Secure end-to-end peer-to-peer file transfer in progress.",
+    "shareCode": "Share your receiver code and keep this tab open for incoming transfers.",
+    "tunnelSecurity": "Tunnel Security",
+    "e2e": "End-to-end encrypted",
+    "connectionHealth": "Connection Health",
+    "incomingQueue": "Incoming Queue",
+    "state": "State: ",
+    "waitingForSender": "Waiting for Sender",
+    "keepOpen": "Keep this screen open while the sender connects.",
+    "retryConnection": "Retry Connection",
+    "enableCompatibility": "Enable Compatibility Mode",
+    "transferCancelled": "Transfer Cancelled",
+    "readyForNew": "Ready for New Transfer",
+    "connectionDetails": "Connection Details",
+    "receiverReady": "Receiver ready",
+    "initializingEndpoint": "Initializing endpoint",
+    "readyForSender": "Ready for sender",
+    "initializing": "Initializing",
+    "cancelled": "Cancelled",
+    "liveDiagnostics": "Live Diagnostics",
+    "connected": "Connected",
+    "receiver": "Receiver"
+  },
+  "saved": {
+    "startNew": "Start New Send",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "clearAll": "Clear All",
+    "peer": "Peer",
+    "status": "Status",
+    "savedAt": "Saved At",
+    "actions": "Actions",
+    "title": "Saved Peers",
+    "subtitle": "Keep your trusted contacts ready and jump straight into a transfer when they are online.",
+    "refresh": "Refresh",
+    "onlineNow": "Online Now",
+    "searchPlaceholder": "Search by name or user ID",
+    "clearAllConfirm": "Remove all saved peers?",
+    "lastPeerRoute": "Last peer route: ",
+    "noPeersYet": "No Saved Peers Yet",
+    "noMatches": "No Matches",
+    "noPeersYetDesc": "Use Save Peer after a transfer to build your quick-send list.",
+    "noMatchesDesc": "No saved peers match your search. Try a name or user ID keyword.",
+    "openReceive": "Open Receive",
+    "sendSomething": "Send Something",
+    "requestReceive": "Request Receive",
+    "requested": "Requested",
+    "refreshingLiveStatus": "Refreshing live status...",
+    "presenceUpdates": "Presence updates every few seconds"
+  },
+  "sendError": {
+    "failed": "Transfer Setup Failed",
+    "retry": "Retry Setup"
+  },
+  "send": {
+    "sendFile": "Send File",
+    "dropFile": "Drop a file, add a receiver code, and start an encrypted transfer.",
+    "updatePending": "Update pending",
+    "connectionDetails": "Connection Details",
+    "processing": "Processing...",
+    "readingFiles": "Reading files from folder",
+    "compressing": "Compressing...",
+    "preparing": "Preparing your files for transfer",
+    "cancel": "Cancel",
+    "connecting": "Connecting...",
+    "establishing": "Establishing peer-to-peer connection",
+    "waitingForReceiver": "Waiting for Receiver",
+    "fileOfferSent": "File offer sent to peer",
+    "waitingFor": "Waiting for ",
+    "cancelOffer": "Cancel Offer",
+    "sender": "Sender",
+    "monitor": "Monitor",
+    "secureInfo": "Secure end-to-end peer-to-peer file transfer in progress.",
+    "transferCancelled": "Transfer Cancelled",
+    "readyForNew": "Ready for New Transfer",
+    "preparingTransfer": "Preparing transfer...",
+    "liveDiagnostics": "Live Diagnostics",
+    "connected": "Connected",
+    "cancelled": "Cancelled"
+  },
+  "settings": {
+    "configuration": "Configuration",
+    "settings": "Settings",
+    "settingsTitle": "Settings",
+    "customize": "Customize your profile and manage your HyperLink account.",
+    "livePreview": "Live Preview",
+    "profileAndAppearance": "Profile & Appearance",
+    "displayName": "Display Name",
+    "emailAddress": "Email Address",
+    "avatarIcon": "Avatar Icon",
+    "avatarColor": "Avatar Color",
+    "preferences": "Preferences",
+    "language": "Language",
+    "languageDescription": "Select app language",
+    "english": "English (US)",
+    "spanish": "Spanish (ES)",
+    "tamil": "Tamil (TA)",
+    "soundEffects": "Sound Effects",
+    "audioChimes": "Audio chimes",
+    "notifications": "Notifications",
+    "notificationsTitle": "Notifications",
+    "desktopAlerts": "Desktop alerts",
+    "compatibilityMode": "Compatibility Mode",
+    "forceRelay": "Force relay for strict firewalls",
+    "reducedMotion": "Reduced Motion",
+    "minimizeAnimation": "Minimize animation and transitions",
+    "highContrast": "High Contrast",
+    "boostContrast": "Boost text and boundary contrast",
+    "accountHeading": "Account",
+    "networkStatus": "Network Status",
+    "signOut": "Sign Out",
+    "administration": "Administration",
+    "adminDashboard": "Admin Dashboard",
+    "manageIncidents": "Manage Incidents",
+    "adminPrivileges": "You have administrator privileges",
+    "dangerZoneHeading": "Danger Zone",
+    "permanentlyDeleteWarning": "Permanently delete your account and all data. This action",
+    "cannotBeUndone": "cannot be undone",
+    "privacyPolicy": "Privacy Policy",
+    "deleteMyAccount": "Delete My Account",
+    "deleteAccount": "Delete Account",
+    "thisWill": "This will ",
+    "permanentlyDeleteConfirm": "permanently delete",
+    "permanentlyDelete": "permanently delete",
+    "type": "Type ",
+    "typeWord": "Type ",
+    "deleteCode": "DELETE",
+    "deleteWord": "DELETE",
+    "cancel": "Cancel"
+  },
+  "status": {
+    "systemMonitor": "System Monitor",
+    "system": "System",
+    "status": "Status",
+    "realTime": "Real-time monitoring of P2P infrastructure and services",
+    "checking": "Checking network status...",
+    "systemOffline": "System Offline",
+    "unableToConnect": "Unable to connect to signaling server",
+    "offline": "Offline",
+    "allSystemsOperational": "All Systems Operational",
+    "lastChecked": "Last checked: ",
+    "statusWord": "Status",
+    "online": "Online",
+    "uptime": "Uptime",
+    "latency": "Latency",
+    "quickLinks": "Quick Links",
+    "signalingDesc": "Signaling server only coordinates connections. Files transfer peer-to-peer with E2E encryption.",
+    "historyWord": "History",
+    "peersWord": "Peers",
+    "transfersWord": "Transfers",
+    "resolvedWord": "Resolved: ",
+    "privacyFirst": "Privacy First.",
+    "noTransfersRecorded": "No transfers recorded in this session.",
+    "idLabel": "ID",
+    "connectionLabel": "Connection",
+    "speedLabel": "Speed",
+    "avgRttLabel": "Avg RTT",
+    "transferredLabel": "Transferred",
+    "errorsLabel": "Errors",
+    "pausesLabel": "Pauses",
+    "-": "-"
+  },
+  "updatePending": "Update pending",
+  "cancel": "Cancel",
+  "waitingFor": "Waiting for ",
+  "icons": {
+    "security": "security",
+    "dashboard": "dashboard",
+    "report_problem": "report_problem",
+    "admin_panel_settings": "admin_panel_settings",
+    "hourglass_empty": "hourglass_empty",
+    "cancel": "cancel"
+  },
+  "systemMonitor": "System Monitor",
+  "systemStatusTitle": "System",
+  "statusWord": "Status",
+  "allSystemsOperational": "All Systems Operational",
+  "lastChecked": "Last checked: ",
+  "historyWord": "History:",
+  "onlineWord": "Online",
+  "peersWord": "Peers",
+  "transfersWord": "Transfers",
+  "uptimeWord": "Uptime",
+  "latencyWord": "Latency",
+  "resolvedWord": "Resolved: ",
+  "privacyFirst": "Privacy First:",
+  "privacyDesc": "Signaling server only coordinates connections. Files transfer peer-to-peer with E2E encryption.",
+  "quickLinks": "Quick Links",
+  "noTransfersRecorded": "No transfers recorded in this session.",
+  "idLabel": "ID: ",
+  "connectionLabel": "Connection:",
+  "speedLabel": "Speed:",
+  "avgRttLabel": "Avg RTT:",
+  "transferredLabel": "Transferred:",
+  "errorsLabel": "Errors:",
+  "pausesLabel": "Pauses: "
+}

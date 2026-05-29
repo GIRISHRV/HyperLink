@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import AppHeader from "@/components/app-header";
+import { SplitPaneSkeleton } from "@/components/skeletons";
 import {
   signIn,
   signUp,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/services/auth-service";
 import { getSafeRedirect } from "@/lib/utils/auth-redirect";
 import { logger } from "@repo/utils";
+import { useTranslations } from "next-intl";
 
 /** SEC-005: Normalize Supabase error messages to prevent user enumeration */
 function normalizeAuthError(message: string): string {
@@ -38,6 +40,7 @@ function normalizeAuthError(message: string): string {
 
 export default function AuthPage() {
   const router = useRouter();
+  const t = useTranslations("auth");
 
   /** Always read from live URL — useSearchParams() can be empty during SSR hydration */
   const getRedirect = () =>
@@ -81,14 +84,7 @@ export default function AuthPage() {
       <div className="bg-background-light dark:bg-background-dark min-h-screen text-background-dark dark:text-white flex flex-col font-display">
         <AppHeader variant="landing" />
         <main className="flex-grow flex items-center justify-center p-6">
-          <div className="w-full max-w-[1200px] grid grid-cols-1 lg:grid-cols-2 gap-0 border border-subtle overflow-hidden rounded-xl">
-            <div className="bg-surface p-12 lg:p-16 min-h-[400px] lg:min-h-[600px] flex items-center justify-center">
-              <div className="w-full h-full border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.03] animate-pulse rounded-xl" />
-            </div>
-            <div className="bg-white dark:bg-background-dark p-8 lg:p-12 border-l border-subtle flex items-center justify-center">
-              <div className="w-full max-w-md h-96 border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.03] animate-pulse rounded-xl" />
-            </div>
-          </div>
+          <SplitPaneSkeleton />
         </main>
       </div>
     );
@@ -191,13 +187,29 @@ export default function AuthPage() {
     }
   }
 
+  // Derive split title dynamically from translation keys
+  const titleKey = showForgotPassword ? "reset" : isSignUp ? "signUp" : "signIn";
+  const [titleFirst, titleSecond] = t(`titles.${titleKey}`).split("\n");
+
+  // Derive dynamic description subtitle key
+  const descKey = showForgotPassword
+    ? "reset"
+    : useMagicLink
+      ? "magicLink"
+      : isSignUp
+        ? "signUp"
+        : "signIn";
+
   return (
-    <div className="bg-background-light dark:bg-background-dark min-h-screen text-background-dark dark:text-white overflow-x-hidden font-display flex flex-col">
+    <div
+      className="bg-background-light dark:bg-background-dark min-h-screen text-background-dark dark:text-white overflow-x-hidden font-display flex flex-col"
+      data-testid="auth-page"
+    >
       {/* Navbar: Split Header Design */}
       <AppHeader variant="landing" />
 
       {/* Main Content Area */}
-      <main className="flex-grow flex items-center justify-center p-6">
+      <main className="flex-grow flex items-center justify-center p-6" data-testid="auth-main">
         <div className="w-full max-w-[1200px] grid grid-cols-1 lg:grid-cols-2 gap-0 border border-subtle overflow-hidden">
           {/* Left Side: Geometric Art */}
           <div className="relative bg-surface p-12 lg:p-16 flex flex-col justify-center min-h-[400px] lg:min-h-[600px] overflow-hidden group">
@@ -209,46 +221,20 @@ export default function AuthPage() {
               <div className="flex items-center gap-2 mb-6">
                 <div className="h-1 w-12 bg-bauhaus-red"></div>
                 <span className="text-xs font-bold uppercase tracking-widest text-gray-500">
-                  Authentication Portal
+                  {t("eyebrow")}
                 </span>
               </div>
 
               <h1 className="text-5xl md:text-7xl font-black leading-[0.9] tracking-tighter uppercase mb-6">
-                {showForgotPassword ? (
-                  <>
-                    Reset
-                    <br />
-                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-bauhaus-blue to-bauhaus-blue">
-                      Password.
-                    </span>
-                  </>
-                ) : isSignUp ? (
-                  <>
-                    Create
-                    <br />
-                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-bauhaus-blue to-bauhaus-blue">
-                      Account.
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    Access
-                    <br />
-                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-bauhaus-blue to-bauhaus-blue">
-                      Network.
-                    </span>
-                  </>
-                )}
+                {titleFirst}
+                <br />
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-bauhaus-blue to-bauhaus-blue">
+                  {titleSecond}
+                </span>
               </h1>
 
               <p className="text-lg font-medium text-gray-600 dark:text-gray-400 max-w-md leading-relaxed">
-                {showForgotPassword
-                  ? "Enter your email to receive a password reset link."
-                  : useMagicLink
-                    ? "Sign in with a one-time magic link sent to your email."
-                    : isSignUp
-                      ? "Create your account to send and receive files securely."
-                      : "Sign in to continue your secure transfers."}
+                {t(`subtitles.${descKey}`)}
               </p>
 
               {/* WebRTC Status Indicator */}
@@ -257,9 +243,7 @@ export default function AuthPage() {
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
                 </div>
-                <span className="text-sm font-mono text-gray-400">
-                  Network Online // 256-bit AES
-                </span>
+                <span className="text-sm font-mono text-gray-400">{t("statusLabel")}</span>
               </div>
             </div>
 
@@ -281,12 +265,12 @@ export default function AuthPage() {
                   htmlFor="auth-email"
                   className="text-xs font-bold uppercase tracking-widest text-gray-500"
                 >
-                  Email Address
+                  {t("emailLabel")}
                 </label>
                 <input
                   id="auth-email"
                   className="w-full bg-surface border-2 border-subtle focus:border-primary text-white px-4 py-4 placeholder:text-gray-600 focus:ring-0 focus:outline-none transition-colors font-mono text-sm"
-                  placeholder="user@hyperlink.network"
+                  placeholder={t("emailPlaceholder")}
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -301,7 +285,7 @@ export default function AuthPage() {
                     htmlFor="auth-password"
                     className="text-xs font-bold uppercase tracking-widest text-gray-500"
                   >
-                    Password
+                    {t("passwordLabel")}
                   </label>
                   <input
                     id="auth-password"
@@ -320,7 +304,9 @@ export default function AuthPage() {
                 <div className="bg-bauhaus-red/10 border border-bauhaus-red/30 px-4 py-3">
                   <p className="text-sm text-bauhaus-red font-medium">{error}</p>
                   {lockoutCountdown > 0 && (
-                    <p className="text-xs text-gray-400 mt-1">Locked out for {lockoutCountdown}s</p>
+                    <p className="text-xs text-gray-400 mt-1">
+                      {t("lockedOut", { seconds: lockoutCountdown })}
+                    </p>
                   )}
                 </div>
               )}
@@ -339,17 +325,17 @@ export default function AuthPage() {
                 <div className="absolute inset-0 bg-black opacity-0 group-hover:opacity-10 transition-opacity"></div>
                 <span className="relative z-10">
                   {loading
-                    ? "Processing..."
+                    ? t("submit.processing")
                     : showForgotPassword
-                      ? "Send Reset Link"
+                      ? t("submit.sendReset")
                       : useMagicLink
-                        ? "Send Magic Link"
+                        ? t("submit.sendMagic")
                         : isSignUp
-                          ? "Create Account"
-                          : "Sign In"}
+                          ? t("submit.createAccount")
+                          : t("submit.signIn")}
                 </span>
                 <span className="material-symbols-outlined relative z-10 group-hover:translate-x-1 transition-transform">
-                  arrow_forward
+                  {"arrow_forward"}
                 </span>
               </button>
 
@@ -367,7 +353,7 @@ export default function AuthPage() {
                     className="w-full text-sm text-gray-300 hover:text-white transition-colors font-bold uppercase tracking-wider"
                     type="button"
                   >
-                    {isSignUp ? "Already have an account? Sign In" : "New here? Create Account"}
+                    {isSignUp ? t("links.haveAccount") : t("links.newHere")}
                   </button>
 
                   <button
@@ -375,7 +361,7 @@ export default function AuthPage() {
                     className="w-full text-xs text-gray-500 hover:text-primary transition-colors font-bold uppercase tracking-wider"
                     type="button"
                   >
-                    {showAdvancedOptions ? "Hide More Options" : "More Sign-In Options"}
+                    {showAdvancedOptions ? t("links.hideOptions") : t("links.moreOptions")}
                   </button>
 
                   {showAdvancedOptions && (
@@ -392,7 +378,9 @@ export default function AuthPage() {
                         <span className="material-symbols-outlined text-base">
                           {useMagicLink ? "password" : "hub"}
                         </span>
-                        <span>{useMagicLink ? "Use Password" : "Use Magic Link"}</span>
+                        <span>
+                          {useMagicLink ? t("links.usePassword") : t("links.useMagicLink")}
+                        </span>
                       </button>
 
                       <button
@@ -405,8 +393,8 @@ export default function AuthPage() {
                         className="flex items-center justify-center gap-2 h-12 bg-surface border border-subtle hover:border-primary transition-colors text-sm font-bold uppercase text-gray-300 hover:text-white"
                         type="button"
                       >
-                        <span className="material-symbols-outlined text-base">key</span>
-                        <span>Reset Password</span>
+                        <span className="material-symbols-outlined text-base">{"key"}</span>
+                        <span>{t("links.resetPassword")}</span>
                       </button>
                     </div>
                   )}
@@ -422,7 +410,7 @@ export default function AuthPage() {
                   className="text-sm text-gray-400 hover:text-white transition-colors font-bold uppercase tracking-wider"
                   type="button"
                 >
-                  ← Back to Sign In
+                  {t("links.backToSignIn")}
                 </button>
               )}
             </form>

@@ -13,6 +13,7 @@ Object.assign(navigator, {
 describe("PeerIdCard", () => {
   const onCopy = vi.fn();
   const onShowQR = vi.fn();
+  const userId = "user-abc-123";
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -28,9 +29,9 @@ describe("PeerIdCard", () => {
     expect(screen.getByTestId("my-peer-id").textContent).toContain("Loading...");
   });
 
-  it("renders 'Copy ID' button", () => {
+  it("renders 'Copy Code' button", () => {
     render(<PeerIdCard peerId="abc-123" onCopy={onCopy} onShowQR={onShowQR} />);
-    expect(screen.getByRole("button", { name: /copy id/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /copy code/i })).toBeTruthy();
   });
 
   it("renders 'Show QR' button", () => {
@@ -43,9 +44,9 @@ describe("PeerIdCard", () => {
     expect(screen.getByRole("button", { name: /copy transfer link/i })).toBeTruthy();
   });
 
-  it("calls onCopy when Copy ID is clicked", () => {
+  it("calls onCopy when Copy Code is clicked", () => {
     render(<PeerIdCard peerId="abc-123" onCopy={onCopy} onShowQR={onShowQR} />);
-    fireEvent.click(screen.getByRole("button", { name: /copy id/i }));
+    fireEvent.click(screen.getByRole("button", { name: /copy code/i }));
     expect(onCopy).toHaveBeenCalledTimes(1);
   });
 
@@ -68,14 +69,14 @@ describe("PeerIdCard", () => {
   });
 
   it("copies transfer link to clipboard when Copy Transfer Link is clicked", async () => {
-    render(<PeerIdCard peerId="abc-123" onCopy={onCopy} onShowQR={onShowQR} />);
+    render(<PeerIdCard peerId="abc-123" userId={userId} onCopy={onCopy} onShowQR={onShowQR} />);
     const linkButton = screen.getByRole("button", { name: /copy transfer link/i });
 
     fireEvent.click(linkButton);
 
     await waitFor(() => {
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-        expect.stringContaining("/send?peerId=abc-123")
+        expect.stringContaining(`/send?userId=${userId}`)
       );
     });
   });
@@ -91,8 +92,8 @@ describe("PeerIdCard", () => {
     });
   });
 
-  it("shows 'Your Peer ID' label", () => {
+  it("shows 'Your Receiver Code' label", () => {
     render(<PeerIdCard peerId="abc-123" onCopy={onCopy} onShowQR={onShowQR} />);
-    expect(screen.getByText(/your peer id/i)).toBeTruthy();
+    expect(screen.getByText(/your receiver code/i)).toBeTruthy();
   });
 });

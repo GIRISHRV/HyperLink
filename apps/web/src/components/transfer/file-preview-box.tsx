@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 
 interface FilePreviewBoxProps {
   file: File | null;
 }
 
 export default function FilePreviewBox({ file }: FilePreviewBoxProps) {
+  const t = useTranslations("common");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [textFilePreview, setTextFilePreview] = useState<string | null>(null);
 
@@ -59,7 +61,7 @@ export default function FilePreviewBox({ file }: FilePreviewBoxProps) {
       {/* Header */}
       <div className="flex justify-between items-center mb-4 relative z-10 w-full border-b border-white/10 pb-4">
         <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest flex items-center gap-2">
-          <span className="material-symbols-outlined text-sm text-primary">visibility</span>
+          <span className="material-symbols-outlined text-sm text-primary">{"visibility"}</span>
           File Preview
         </h3>
         <span className="text-xs font-mono text-primary uppercase drop-shadow-[0_0_8px_rgba(255,234,46,0.5)]">
@@ -75,11 +77,11 @@ export default function FilePreviewBox({ file }: FilePreviewBoxProps) {
               <div className="absolute inset-0 bg-primary/10 rounded-full animate-ping opacity-20 duration-1000"></div>
               <div className="absolute inset-0 border border-primary/30 rounded-full"></div>
               <span className="material-symbols-outlined text-primary text-5xl drop-shadow-[0_0_15px_rgba(255,234,46,0.5)]">
-                radar
+                {"radar"}
               </span>
             </div>
             <p className="font-mono text-[10px] uppercase text-center max-w-[200px] text-primary tracking-widest leading-relaxed">
-              Select a file to preview its contents
+              {t("selectAFileToPreviewItsContents")}
               <br />
               before sending.
             </p>
@@ -96,7 +98,7 @@ export default function FilePreviewBox({ file }: FilePreviewBoxProps) {
         ) : previewUrl && file.type.startsWith("audio/") ? (
           <div className="flex flex-col items-center justify-center gap-4 w-full p-6">
             <span className="material-symbols-outlined text-primary text-6xl drop-shadow-[0_0_15px_rgba(255,234,46,0.5)]">
-              audio_file
+              {"audio_file"}
             </span>
             <audio
               src={previewUrl}
@@ -112,9 +114,9 @@ export default function FilePreviewBox({ file }: FilePreviewBoxProps) {
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center gap-4 opacity-50">
-            <span className="material-symbols-outlined text-4xl text-primary">inventory_2</span>
+            <span className="material-symbols-outlined text-4xl text-primary">{"inventory_2"}</span>
             <p className="font-mono text-xs uppercase text-center max-w-[200px] text-primary">
-              Preview unavailable for this file type
+              {t("previewUnavailableForThisFileType")}
             </p>
           </div>
         )}

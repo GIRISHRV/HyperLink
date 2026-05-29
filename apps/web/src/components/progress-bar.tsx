@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslations } from "next-intl";
 
 interface ProgressBarProps {
   percentage: number;
@@ -17,13 +18,14 @@ export function ProgressBar({
   formatTime,
   timeRemaining,
 }: ProgressBarProps) {
+  const t = useTranslations("common");
   const particles = React.useMemo(() => {
     return Array.from({ length: 8 }, (_, i) => ({
       id: i,
       left: `${i * 12 + 5}%`,
       delay: `${i * 0.2}s`,
-      shape: ["circle", "square", "triangle"][i % 3],
-      color: ["bg-primary", "bg-bauhaus-blue", "bg-bauhaus-red"][i % 3],
+      shape: ["circle", "square", "triangle"].at(i % 3) || "circle",
+      color: ["bg-primary", "bg-bauhaus-blue", "bg-bauhaus-red"].at(i % 3) || "bg-primary",
     }));
   }, []);
 
@@ -34,8 +36,14 @@ export function ProgressBar({
         aria-live="polite"
         aria-atomic="true"
       >
-        <span>Transmission Speed: {formatFileSize(speed)}/s</span>
-        <span>ETA: {formatTime(timeRemaining)}</span>
+        <span>
+          {t("transmissionSpeed")}
+          {formatFileSize(speed)}/s
+        </span>
+        <span>
+          {t("eta")}
+          {formatTime(timeRemaining)}
+        </span>
       </div>
 
       <div className="h-4 w-full bg-surface border border-subtle-bauhaus p-[2px] relative overflow-hidden">

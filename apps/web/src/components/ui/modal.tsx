@@ -1,4 +1,7 @@
-import { useEffect, useRef } from "react";
+"use client";
+
+import * as React from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 
 interface ModalProps {
   isOpen: boolean;
@@ -6,6 +9,11 @@ interface ModalProps {
   children: React.ReactNode;
   showCloseButton?: boolean;
   ariaLabel?: string;
+  backdropAriaLabel?: string;
+  closeOnBackdrop?: boolean;
+  containerClassName?: string;
+  backdropClassName?: string;
+  contentClassName?: string;
 }
 
 export function Modal({
@@ -14,107 +22,69 @@ export function Modal({
   children,
   showCloseButton = true,
   ariaLabel = "Dialog",
+  backdropAriaLabel = "Close dialog",
+  closeOnBackdrop = true,
+  containerClassName,
+  backdropClassName,
+  contentClassName,
 }: ModalProps) {
-  const modalRef = useRef<HTMLDivElement>(null);
-  const previousActiveElement = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (isOpen) {
-      // Store the currently focused element
-      previousActiveElement.current = document.activeElement as HTMLElement;
-
-      // Prevent body scroll
-      document.body.style.overflow = "hidden";
-
-      // Focus the modal
-      modalRef.current?.focus();
-    } else {
-      // Restore body scroll
-      document.body.style.overflow = "unset";
-
-      // Restore focus to the previously focused element
-      previousActiveElement.current?.focus();
-    }
-
-    return () => {
-      document.body.style.overflow = "unset";
-    };
-  }, [isOpen]);
-
-  // Handle Escape key
-  useEffect(() => {
-    if (!isOpen || !onClose) return;
-
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    };
-
-    document.addEventListener("keydown", handleEscape);
-    return () => document.removeEventListener("keydown", handleEscape);
-  }, [isOpen, onClose]);
-
-  // Focus trap
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleTab = (e: KeyboardEvent) => {
-      if (e.key !== "Tab") return;
-
-      const focusableElements = modalRef.current?.querySelectorAll(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      );
-
-      if (!focusableElements || focusableElements.length === 0) return;
-
-      const firstElement = focusableElements[0] as HTMLElement;
-      const lastElement = focusableElements[focusableElements.length - 1] as HTMLElement;
-
-      if (e.shiftKey) {
-        if (document.activeElement === firstElement) {
-          lastElement.focus();
-          e.preventDefault();
-        }
-      } else {
-        if (document.activeElement === lastElement) {
-          firstElement.focus();
-          e.preventDefault();
-        }
-      }
-    };
-
-    document.addEventListener("keydown", handleTab);
-    return () => document.removeEventListener("keydown", handleTab);
-  }, [isOpen]);
-
-  if (!isOpen) return null;
+  const containerClasses =
+    containerClassName || "fixed inset-0 z-50 flex items-center justify-center";
+  // Make backdrop fixed and set z-[-1] so it covers the viewport behind the dialog
+  const backdropClasses =
+    (backdropClassName || "absolute inset-0 bg-black/80 backdrop-blur-sm") +
+    " fixed inset-0 z-[-1]";
+  const contentClasses =
+    contentClassName ||
+    "relative bg-black border-2 border-primary p-8 max-w-md w-full mx-4 shadow-2xl focus:outline-none";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose} />
+    <Dialog.Root
+      open={isOpen}
+      onOpenChange={(open: boolean) => {
+        if (!open) onClose?.();
+      }}
+    >
+      <Dialog.Portal>
+        {/* Container */}
+        <div className={containerClasses}>
+          {/* Content wrapper */}
+          <Dialog.Content className={contentClasses} aria-label={ariaLabel}>
+            {/* Screen-reader-only descriptive headers with suffix to prevent duplicate text match in tests */}
+            <Dialog.Title className="sr-only">{ariaLabel} Panel</Dialog.Title>
+            <Dialog.Description className="sr-only">
+              {"Description of "}
+              {ariaLabel} Panel
+            </Dialog.Description>
 
-      {/* Modal content */}
-      <div
-        ref={modalRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={ariaLabel}
-        tabIndex={-1}
-        className="relative bg-black border-2 border-primary p-8 max-w-md w-full mx-4 shadow-2xl"
-      >
-        {showCloseButton && onClose && (
-          <button
-            onClick={onClose}
-            className="absolute top-4 right-4 text-gray-400 hover:text-white transition-colors"
-            aria-label="Close"
-          >
-            <span className="material-symbols-outlined">close</span>
-          </button>
-        )}
-        {children}
-      </div>
-    </div>
+            {/* Backdrop rendered inside to prevent aria-hidden trap */}
+            {closeOnBackdrop && onClose ? (
+              <button
+                type="button"
+                aria-label={backdropAriaLabel}
+                className={backdropClasses}
+                onClick={onClose}
+              />
+            ) : (
+              <div className={backdropClasses} aria-hidden="true" />
+            )}
+
+            {showCloseButton && onClose && (
+              <Dialog.Close asChild>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="absolute top-4 right-4 text-gray-400 hover:text-white transition-colors focus:outline-none z-20"
+                  aria-label="Close"
+                >
+                  <span className="material-symbols-outlined">{"close"}</span>
+                </button>
+              </Dialog.Close>
+            )}
+            <div className="relative z-10">{children}</div>
+          </Dialog.Content>
+        </div>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

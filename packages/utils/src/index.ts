@@ -89,36 +89,9 @@ export function validateFileSize(fileSize: number): { valid: boolean; error?: st
   return { valid: true };
 }
 
-/**
- * Debounce function for UI updates
- */
-export function debounce<T extends (...args: unknown[]) => unknown>(
-  func: T,
-  wait: number
-): (...args: Parameters<T>) => void {
-  let timeout: NodeJS.Timeout | null = null;
-  return (...args: Parameters<T>) => {
-    if (timeout) clearTimeout(timeout);
-    timeout = setTimeout(() => func(...args), wait);
-  };
-}
+import { debounce as lodashDebounce, throttle as lodashThrottle } from "lodash-es";
 
-/**
- * Throttle function for progress updates
- */
-export function throttle<T extends (...args: unknown[]) => unknown>(
-  func: T,
-  limit: number
-): (...args: Parameters<T>) => void {
-  let inThrottle = false;
-  return (...args: Parameters<T>) => {
-    if (!inThrottle) {
-      func(...args);
-      inThrottle = true;
-      setTimeout(() => (inThrottle = false), limit);
-    }
-  };
-}
+export { lodashDebounce as debounce, lodashThrottle as throttle };
 
 export * from "./logger";
 export * from "./constants";

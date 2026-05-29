@@ -9,7 +9,15 @@ import { createServerClient } from "@supabase/ssr";
  */
 // SEC-009: Added /admin to server-side protected paths so the admin dashboard
 // is guarded at the edge, not just via client-side useRequireAuth hooks.
-const PROTECTED_PATHS = ["/dashboard", "/history", "/settings", "/send", "/receive", "/admin"];
+const PROTECTED_PATHS = [
+  "/dashboard",
+  "/history",
+  "/saved",
+  "/settings",
+  "/send",
+  "/receive",
+  "/admin",
+];
 
 export async function middleware(request: NextRequest) {
   // Intercept POST requests to paths that might be used by the PWA Share Target
@@ -40,11 +48,16 @@ export async function middleware(request: NextRequest) {
           return request.cookies.getAll();
         },
         setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-          response = NextResponse.next({ request });
           cookiesToSet.forEach(({ name, value, options }) =>
-            response.cookies.set(name, value, options)
+            request.cookies.set({ name, value, ...options, sameSite: "lax" } as any)
           );
+          response = NextResponse.next({ request });
+          cookiesToSet.forEach(({ name, value, options }) => {
+            response.cookies.set(name, value, {
+              ...options,
+              sameSite: "lax",
+            });
+          });
         },
       },
     }
@@ -70,6 +83,7 @@ export const config = {
     "/api/share-target",
     "/dashboard/:path*",
     "/history/:path*",
+    "/saved/:path*",
     "/settings/:path*",
     "/receive/:path*",
     "/admin/:path*", // A4 fix: SEC-009 added /admin to PROTECTED_PATHS but forgot to add it to the matcher
