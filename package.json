@@ -23,7 +23,7 @@
     "test:e2e:webkit": "npm run test:e2e:webkit --workspace=apps/web",
     "test:e2e:ui": "npm run test:e2e:ui --workspace=apps/web",
     "validate": "turbo run lint typecheck test test:e2e build",
-    "prepare": "husky || true",
+    "prepare": "node -e \"try{require('child_process').execSync('husky',{stdio:'inherit'})}catch(e){}\"",
     "db:reset": "node scripts/reset-db.mjs",
     "db:make-admin": "echo 'Run in Supabase SQL Editor: SELECT make_user_admin('\"'your-email@example.com'\"');'"
   },
@@ -45,11 +45,11 @@
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx}": [
-      "eslint --fix",
-      "prettier --write"
+      "npx eslint --fix",
+      "npx prettier --write"
     ],
     "*.{json,css,md}": [
-      "prettier --write"
+      "npx prettier --write"
     ]
   },
   "engines": {
