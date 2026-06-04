@@ -188,6 +188,7 @@ export function useSendTransfer({
   const isResettingRef = useRef(false);
 
   // Use refs for callback props to avoid stale closures in event handlers
+  const onDataRef = useRef(onData);
   const onLogRef = useRef(onLog);
   const onResetRef = useRef(onReset);
   const onPeerIdResolvedRef = useRef(onPeerIdResolved);
