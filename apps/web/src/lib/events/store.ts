@@ -1,6 +1,7 @@
 "use client";
 
 import { setup, assign, createActor } from "xstate";
+import { logger } from "@repo/utils";
 import type { TransferStatus } from "@/lib/hooks/use-transfer-state";
 
 export interface AppState {
@@ -576,7 +577,7 @@ export class AppStore {
 
   dispatch = (event: AppEvent) => {
     if (process.env.NODE_ENV !== "production") {
-      console.debug(`[XSTATE EVENT] ${event.type}`, event);
+      logger.debug({ event }, `[XSTATE EVENT] ${event.type}`);
     }
     actor.send(event);
   };

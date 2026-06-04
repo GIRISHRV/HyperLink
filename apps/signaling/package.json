@@ -15,7 +15,7 @@
     "cors": "2.8.5",
     "dotenv": "16.6.1",
     "express": "4.22.1",
-    "express-rate-limit": "8.2.1",
+    "express-rate-limit": "8.5.2",
     "jsonwebtoken": "9.0.3",
     "peer": "1.0.2",
     "pino": "10.3.1"
@@ -27,10 +27,10 @@
     "@types/jsonwebtoken": "9.0.10",
     "@types/node": "20.11.0",
     "@types/supertest": "7.2.0",
-    "@vitest/coverage-v8": "4.0.18",
+    "@vitest/coverage-v8": "4.1.8",
     "supertest": "7.2.2",
     "tsx": "4.19.3",
     "typescript": "5.9.3",
-    "vitest": "4.0.18"
+    "vitest": "4.1.8"
   }
 }

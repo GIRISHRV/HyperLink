@@ -188,7 +188,6 @@ export function useSendTransfer({
   const isResettingRef = useRef(false);
 
   // Use refs for callback props to avoid stale closures in event handlers
-  const onDataRef = useRef(onData);
   const onLogRef = useRef(onLog);
   const onResetRef = useRef(onReset);
   const onPeerIdResolvedRef = useRef(onPeerIdResolved);
@@ -208,7 +207,7 @@ export function useSendTransfer({
   useEffect(() => {
     setResolvedTargetUserId(targetUserId || null);
     observedTargetPeerIdRef.current = "";
-  }, [targetUserId]);
+  }, [setResolvedTargetUserId, targetUserId]);
 
   useEffect(() => {
     transferStatusRef.current = transferState.status;
@@ -254,7 +253,7 @@ export function useSendTransfer({
     const enabled = readCompatibilityMode();
     setIsCompatibilityModeEnabled(enabled);
     return enabled;
-  }, [readCompatibilityMode]);
+  }, [readCompatibilityMode, setIsCompatibilityModeEnabled]);
 
   const isNetworkConstraintError = useCallback((message: string) => {
     const normalized = message.toLowerCase();
@@ -280,7 +279,7 @@ export function useSendTransfer({
       }
       setShowCompatibilitySuggestion(isNetworkConstraintError(message));
     },
-    [isNetworkConstraintError, syncCompatibilityModeState]
+    [isNetworkConstraintError, setShowCompatibilitySuggestion, syncCompatibilityModeState]
   );
 
   const resolveFreshTargetPeer = useCallback(
@@ -330,7 +329,7 @@ export function useSendTransfer({
         presence,
       };
     },
-    [addLog, resolvedTargetUserId, targetUserId]
+    [addLog, resolvedTargetUserId, setResolvedTargetUserId, targetUserId]
   );
 
   // Notification permission & secure context check on mount
@@ -339,7 +338,7 @@ export function useSendTransfer({
     if (!isSecureContext() && window.location.hostname !== "localhost") {
       setError("Insecure Context: WebRTC is likely blocked. Please use HTTPS.");
     }
-  }, []);
+  }, [setError]);
 
   useEffect(() => {
     syncCompatibilityModeState();
@@ -499,7 +498,15 @@ export function useSendTransfer({
     } finally {
       initializingRef.current = false;
     }
-  }, [addLog, maybeSuggestCompatibilityMode, user]);
+  }, [
+    addLog,
+    dispatchTransfer,
+    maybeSuggestCompatibilityMode,
+    setError,
+    setIsPeerReady,
+    setMyPeerId,
+    user,
+  ]);
 
   useEffect(() => {
     if (!user?.id || !myPeerId || !isPeerReady) {
@@ -564,11 +571,11 @@ export function useSendTransfer({
     setTimeout(() => {
       isResettingRef.current = false;
     }, 0);
-  }, [dispatchTransfer]);
+  }, [dispatchTransfer, setShowCompatibilitySuggestion, setTransferId]);
 
   const handleCancelClick = useCallback(() => {
     setShowCancelModal(true);
-  }, []);
+  }, [setShowCancelModal]);
 
   const confirmCancel = useCallback(async () => {
     setShowCancelModal(false);
@@ -584,7 +591,7 @@ export function useSendTransfer({
         logger.error({ err }, "[SEND] Failed to update transfer status to cancelled");
       }
     }
-  }, [dispatchTransfer, transferId]);
+  }, [dispatchTransfer, setShowCancelModal, transferId]);
 
   const handlePauseResume = useCallback(() => {
     if (!fileSenderRef.current) return;
@@ -885,6 +892,10 @@ export function useSendTransfer({
     vibrate,
     maybeSuggestCompatibilityMode,
     resolveFreshTargetPeer,
+    setError,
+    setResolvedTargetUserId,
+    setShowCompatibilitySuggestion,
+    setTransferId,
     // transferState.status removed - we now use fileSenderRef.current?.getStatus() to avoid stale closure
   ]);
 
@@ -914,7 +925,15 @@ export function useSendTransfer({
     setMyPeerId("");
 
     await checkAuthAndInitPeer();
-  }, [addLog, checkAuthAndInitPeer, resetSend]);
+  }, [
+    addLog,
+    checkAuthAndInitPeer,
+    resetSend,
+    setIsCompatibilityModeEnabled,
+    setIsPeerReady,
+    setMyPeerId,
+    setShowCompatibilitySuggestion,
+  ]);
 
   const retrySend = useCallback(async () => {
     trackRetryPathway("send", "normal", transferStatusRef.current);
@@ -961,6 +980,8 @@ export function useSendTransfer({
     resetSend,
     targetUserId,
     resolvedTargetUserId,
+    setError,
+    setShowCompatibilitySuggestion,
   ]);
 
   useEffect(() => {

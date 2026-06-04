@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import { PeerManager } from "@/lib/webrtc/peer-manager";
 import { createPresenceSessionId } from "@/lib/utils/session-id";
@@ -61,30 +61,43 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
   const myPeerId = transferState.myPeerId;
   const error = transferState.error || "";
 
-  const progress: TransferProgress | null =
-    transferState.totalBytes > 0
-      ? {
-          transferId: transferState.transferId || "",
-          bytesTransferred: transferState.bytesTransferred,
-          totalBytes: transferState.totalBytes,
-          percentage: Math.min(
-            100,
-            Math.max(0, (transferState.bytesTransferred / transferState.totalBytes) * 100)
-          ),
-          speed: transferState.speedBytesPerSecond ?? 0,
-          timeRemaining: transferState.estimatedSecondsRemaining ?? 0,
-        }
-      : null;
+  const progress: TransferProgress | null = useMemo(
+    () =>
+      transferState.totalBytes > 0
+        ? {
+            transferId: transferState.transferId || "",
+            bytesTransferred: transferState.bytesTransferred,
+            totalBytes: transferState.totalBytes,
+            percentage: Math.min(
+              100,
+              Math.max(0, (transferState.bytesTransferred / transferState.totalBytes) * 100)
+            ),
+            speed: transferState.speedBytesPerSecond ?? 0,
+            timeRemaining: transferState.estimatedSecondsRemaining ?? 0,
+          }
+        : null,
+    [
+      transferState.bytesTransferred,
+      transferState.estimatedSecondsRemaining,
+      transferState.speedBytesPerSecond,
+      transferState.totalBytes,
+      transferState.transferId,
+    ]
+  );
 
   const cleanupProgress = transferState.cleanupProgress;
 
-  const receivedFile = transferState.filename
-    ? {
-        name: transferState.filename,
-        size: transferState.fileSize,
-        blob: transferState.receivedBlob || undefined,
-      }
-    : null;
+  const receivedFile = useMemo(
+    () =>
+      transferState.filename
+        ? {
+            name: transferState.filename,
+            size: transferState.fileSize,
+            blob: transferState.receivedBlob || undefined,
+          }
+        : null,
+    [transferState.fileSize, transferState.filename, transferState.receivedBlob]
+  );
 
   const transferId = transferState.transferId;
   const lastSenderPeerId = transferState.lastSenderPeerId;
@@ -274,7 +287,7 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
     const enabled = readCompatibilityMode();
     setIsCompatibilityModeEnabled(enabled);
     return enabled;
-  }, [readCompatibilityMode]);
+  }, [readCompatibilityMode, setIsCompatibilityModeEnabled]);
 
   const isNetworkConstraintError = useCallback((message: string) => {
     const normalized = message.toLowerCase();
@@ -300,19 +313,22 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
       }
       setShowCompatibilitySuggestion(isNetworkConstraintError(message));
     },
-    [isNetworkConstraintError, syncCompatibilityModeState]
+    [isNetworkConstraintError, setShowCompatibilitySuggestion, syncCompatibilityModeState]
   );
 
-  const resolveSenderUserByPeerId = useCallback(async (peerId: string | null | undefined) => {
-    if (!peerId) {
-      return;
-    }
+  const resolveSenderUserByPeerId = useCallback(
+    async (peerId: string | null | undefined) => {
+      if (!peerId) {
+        return;
+      }
 
-    const presence = await resolvePeerPresenceByPeerId(peerId);
-    if (presence?.user_id) {
-      setLastSenderUserId(presence.user_id);
-    }
-  }, []);
+      const presence = await resolvePeerPresenceByPeerId(peerId);
+      if (presence?.user_id) {
+        setLastSenderUserId(presence.user_id);
+      }
+    },
+    [setLastSenderUserId]
+  );
 
   const {
     request: requestWakeLock,
@@ -338,7 +354,7 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
     if (!isSecureContext() && window.location.hostname !== "localhost") {
       setError("Insecure Context: WebRTC is likely blocked. Please use HTTPS.");
     }
-  }, []);
+  }, [setError]);
 
   useEffect(() => {
     syncCompatibilityModeState();
@@ -380,7 +396,16 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
     setCleanupProgress(null);
     setShowCompatibilitySuggestion(false);
     fileReceiverRef.current = null;
-  }, [dispatchTransfer]);
+  }, [
+    dispatchTransfer,
+    setCleanupProgress,
+    setLastSenderPeerId,
+    setLastSenderUserId,
+    setProgress,
+    setReceivedFile,
+    setShowCompatibilitySuggestion,
+    setTransferId,
+  ]);
 
   // Peer initialization
   const checkAuthAndInitPeer = useCallback(
@@ -681,7 +706,7 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [addLog, maybeSuggestCompatibilityMode, user]
+    [addLog, maybeSuggestCompatibilityMode, setError, setMyPeerId, user]
   );
 
   useEffect(() => {
@@ -1131,7 +1156,14 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
     setMyPeerId("");
 
     await checkAuthAndInitPeer(() => true);
-  }, [addLog, checkAuthAndInitPeer, resetReceive]);
+  }, [
+    addLog,
+    checkAuthAndInitPeer,
+    resetReceive,
+    setIsCompatibilityModeEnabled,
+    setMyPeerId,
+    setShowCompatibilitySuggestion,
+  ]);
 
   const retryReceive = useCallback(async () => {
     trackRetryPathway("receive", "normal", statusRef.current);
@@ -1165,7 +1197,7 @@ export function useReceiveTransfer({ user, onData, onLog }: UseReceiveTransferOp
 
     initializingRef.current = false;
     await checkAuthAndInitPeer(() => true);
-  }, [addLog, checkAuthAndInitPeer, resetReceive]);
+  }, [addLog, checkAuthAndInitPeer, resetReceive, setMyPeerId]);
 
   return {
     // State
