@@ -1,13 +1,14 @@
 #!/bin/sh
 . "$(dirname "$0")/_/husky.sh"
 
-echo "🚀 Running validate script before push..."
-npm run validate
+echo "🚀 Running pre-push checks (lint, typecheck, unit tests)..."
+npx turbo run lint typecheck test
 
-# If validate fails, exit with error to block the push
+# If checks fail, exit with error to block the push
 if [ $? -ne 0 ]; then
-  echo "❌ Push blocked: Validation failed. Please fix tests, types, or linting errors."
+  echo "❌ Push blocked: Fix lint, type, or unit test errors before pushing."
+  echo "ℹ️  E2E tests run in CI — use 'git push --no-verify' only if you're sure."
   exit 1
 fi
 
-echo "✅ Validation passed. Pushing to remote..."
+echo "✅ Checks passed. Pushing to remote..."
