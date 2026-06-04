@@ -620,6 +620,21 @@ export class FileReceiver {
         this.onLog
       );
       logger.debug("[RECEIVER] Cleared chunks from IndexedDB");
+      let fileHash: string | undefined;
+      if (finalBlob) {
+        try {
+          const ab = await finalBlob.arrayBuffer();
+          const digest = await crypto.subtle.digest("SHA-256", ab);
+          fileHash = arrayBufferToBase64(new Uint8Array(digest));
+          logger.debug(
+            { fileHash: fileHash?.slice(0, 8) },
+            "[RECEIVER] Legacy final blob hash computed"
+          );
+        } catch (err) {
+          logger.error({ err }, "[RECEIVER] Failed to compute legacy final blob hash");
+        }
+      }
+
       // Emit deterministic TRANSFER_COMPLETE event for legacy assemble path
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-ignore
@@ -627,7 +642,7 @@ export class FileReceiver {
         eventBus.dispatchEvent({
           type: "TRANSFER_COMPLETE",
           transferId: this.transferId,
-          fileHash: undefined,
+          fileHash,
         });
       });
     } catch (error) {
